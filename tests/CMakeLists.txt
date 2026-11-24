@@ -1,0 +1,29 @@
+add_library(screw_test_support STATIC support/test_main.cpp)
+target_include_directories(screw_test_support PUBLIC support)
+target_compile_features(screw_test_support PUBLIC cxx_std_17)
+screw_target_warnings(screw_test_support)
+
+function(screw_add_unit_test name)
+  add_executable(${name} ${name}.cpp)
+  target_link_libraries(${name} PRIVATE screw::core screw_test_support)
+  screw_target_warnings(${name})
+  add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+screw_add_unit_test(test_logger)
+screw_add_unit_test(test_config)
+screw_add_unit_test(test_system_info)
+
+# Control Center command-line and offscreen smoke tests (no display needed).
+if(TARGET screw-control-center)
+  add_test(NAME control_center_version COMMAND screw-control-center --version)
+  set_tests_properties(control_center_version PROPERTIES PASS_REGULAR_EXPRESSION "SCREW OS 0\\.1\\.0")
+
+  add_test(NAME control_center_print_info COMMAND screw-control-center --print-info)
+  set_tests_properties(control_center_print_info PROPERTIES PASS_REGULAR_EXPRESSION "Kernel.*Linux")
+
+  add_test(NAME control_center_offscreen_smoke COMMAND screw-control-center --smoke)
+  set_tests_properties(control_center_offscreen_smoke PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    TIMEOUT 30)
+endif()

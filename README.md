@@ -1,0 +1,67 @@
+# SCREW OS
+
+> YOUR SYSTEM. YOUR RULES. YOUR OS.
+
+SCREW OS is a Debian-based, Linux-kernel operating system with a custom Qt 6 / Wayland
+desktop (labwc compositor initially), Btrfs snapshots and systemd. This repository is the
+development tree. **Current version: 0.1.0 (build foundation). It is not yet a bootable OS.**
+
+## Status (0.1.0)
+
+| Area | State |
+|---|---|
+| Build system (CMake + Ninja, C++17) | Working |
+| SCREW Core library: logging, configuration, system information | Working, unit-tested |
+| SCREW Control Center (Qt 6): live System overview page only | Working, smoke-tested offscreen |
+| Everything else (Explorer, Root Manager, shell, dock, plugins, recovery, ISO, ...) | Not started - directories hold `.gitkeep` only |
+
+Nothing in the UI is mocked: every value is read from `/proc`, `/etc/os-release` and `uname`.
+Anything the OS cannot report is shown as "unavailable".
+
+## Building (Ubuntu 24.04 / WSL2)
+
+```sh
+sudo apt install build-essential cmake ninja-build git gdb clang \
+                 qt6-base-dev qt6-base-dev-tools libgl1-mesa-dev
+cmake -S . -B build -G Ninja
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+Options: `-DSCREW_BUILD_GUI=OFF` (core only, no Qt), `-DSCREW_BUILD_TESTS=OFF`,
+`-DSCREW_WARNINGS_AS_ERRORS=ON`.
+
+Run the app: `build/control-center/screw-control-center` (needs a display; under WSLg it just works).
+Headless helpers: `--print-info`, `--version`, `--smoke`, `--screenshot out.png`
+(the last two with `QT_QPA_PLATFORM=offscreen`).
+
+## Layout
+
+```
+core/             SCREW Core static library (screw::core)
+  include/screw/core/   public headers
+  logging/ configuration/ system/    implementations
+  permissions/ services/ events/     planned (empty)
+control-center/   Qt 6 application (first native SCREW app)
+tests/            unit tests (dependency-free framework) + ctest wiring
+boot/ kernel/ desktop/ explorer/ terminal/ root-manager/ theme-studio/
+plugin-engine/ security/ recovery/ packages/ installer/   planned (empty)
+docs/             roadmap
+```
+
+## Configuration
+
+`$XDG_CONFIG_HOME/screw/screw.conf` (or `~/.config/screw/screw.conf`), INI format:
+
+```ini
+[appearance]
+theme = dark          # dark | light
+corner_radius = 14
+[logging]
+level = info          # trace | debug | info | warning | error | critical
+```
+
+## Safety rules for development
+
+WSL2 is for development only. Never touch Windows partitions or bootloaders; boot and
+installer work is tested in a VM or on dedicated hardware. See `docs/ROADMAP.md`.

@@ -1,0 +1,30 @@
+# SCREW OS Roadmap
+
+Phases run in order; a phase is done only when its code builds and its tests pass.
+
+| Phase | Scope | Status |
+|---|---|---|
+| 1 | Repository and build foundation | **Done (0.1.0)** |
+| 2 | SCREW Core services: process/resource monitoring, event bus, permissions, service management (systemd D-Bus), filesystem monitoring (inotify) | Next |
+| 3 | Explorer file manager and Root Manager (polkit-based elevation, audit log, backup before edits) | Planned |
+| 4 | Desktop shell and labwc/Wayland integration (layer-shell) | Planned |
+| 5 | Dock, panels, window management | Planned |
+| 6 | Customization engine and Theme Studio (import/export) | Planned |
+| 7 | Control Center pages | Planned |
+| 8 | Terminal and plugin engine (sandboxed) | Planned |
+| 9 | Security and recovery (Btrfs snapshots, rollback) | Planned |
+| 10 | Debian integration, kernel config, GRUB, bootable ISO | Planned |
+| 11 | Hardware testing (i5-10210U / MX130 target) | Planned |
+| 12 | 1.0 release | Planned |
+
+## Needs a real Linux environment (not testable in WSL2)
+
+Test later in a VM or on spare hardware: systemd service control, Wayland compositor
+sessions, Btrfs snapshots, GRUB/boot, kernel modules, installer, NVIDIA MX130 behaviour.
+Each will get a written integration test plan in `docs/` when its phase starts.
+
+## 0.1.0 verification record
+
+- GCC 13.3 and Clang 18.1.3, `-Wall -Wextra -Wpedantic -Wshadow -Wold-style-cast`, warnings as errors.
+- Clang with AddressSanitizer + UBSan: all tests pass.
+- Tests are run in a Linux VM, not WSL2 on the target laptop; hardware-specific behaviour is unverified.
