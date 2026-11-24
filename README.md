@@ -6,7 +6,7 @@ SCREW OS is a Debian-based, Linux-kernel operating system with a custom Qt 6 / W
 desktop (labwc compositor initially), Btrfs snapshots and systemd. This repository is the
 development tree. **Current version: 0.2.0-dev (Phase 2: Core services). It is not yet a bootable OS.**
 
-## Status (0.1.0)
+## Status (0.2.0-dev)
 
 | Area | State |
 |---|---|
