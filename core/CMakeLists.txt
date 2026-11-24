@@ -6,8 +6,15 @@ configure_file(
 add_library(screw_core STATIC
   logging/logger.cpp
   configuration/config.cpp
+  events/event_bus.cpp
+  permissions/permissions.cpp
+  system/filesystem_monitor.cpp
   system/file_utils.cpp
-  system/system_info.cpp)
+  system/system_info.cpp
+  system/process_monitor.cpp
+  system/process_runner.cpp
+  system/service_manager.cpp
+  system/resource_monitor.cpp)
 add_library(screw::core ALIAS screw_core)
 
 target_include_directories(screw_core PUBLIC

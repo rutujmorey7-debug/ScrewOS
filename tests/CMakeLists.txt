@@ -13,6 +13,11 @@ endfunction()
 screw_add_unit_test(test_logger)
 screw_add_unit_test(test_config)
 screw_add_unit_test(test_system_info)
+screw_add_unit_test(test_event_bus)
+screw_add_unit_test(test_monitors)
+screw_add_unit_test(test_permissions)
+screw_add_unit_test(test_filesystem_monitor)
+screw_add_unit_test(test_services)
 
 # Control Center command-line and offscreen smoke tests (no display needed).
 if(TARGET screw-control-center)

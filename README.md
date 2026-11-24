@@ -4,14 +4,17 @@
 
 SCREW OS is a Debian-based, Linux-kernel operating system with a custom Qt 6 / Wayland
 desktop (labwc compositor initially), Btrfs snapshots and systemd. This repository is the
-development tree. **Current version: 0.1.0 (build foundation). It is not yet a bootable OS.**
+development tree. **Current version: 0.2.0-dev (Phase 2: Core services). It is not yet a bootable OS.**
 
 ## Status (0.1.0)
 
 | Area | State |
 |---|---|
 | Build system (CMake + Ninja, C++17) | Working |
-| SCREW Core library: logging, configuration, system information | Working, unit-tested |
+| SCREW Core: logging, configuration, system information | Working, unit-tested |
+| SCREW Core: event bus, process monitor, resource monitor (CPU/load/memory) | Working, unit-tested against fixture and real `/proc` |
+| SCREW Core: filesystem monitor (inotify), permissions/ownership inspection | Working, unit-tested on a real filesystem |
+| SCREW Core: service management (systemd via `systemctl`) | Parsers and logic unit-tested; **live systemd not yet tested** (see `docs/INTEGRATION_TESTS.md`) |
 | SCREW Control Center (Qt 6): live System overview page only | Working, smoke-tested offscreen |
 | Everything else (Explorer, Root Manager, shell, dock, plugins, recovery, ISO, ...) | Not started - directories hold `.gitkeep` only |
 
@@ -41,7 +44,7 @@ Headless helpers: `--print-info`, `--version`, `--smoke`, `--screenshot out.png`
 core/             SCREW Core static library (screw::core)
   include/screw/core/   public headers
   logging/ configuration/ system/    implementations
-  permissions/ services/ events/     planned (empty)
+  permissions/ events/               permissions inspection, event bus
 control-center/   Qt 6 application (first native SCREW app)
 tests/            unit tests (dependency-free framework) + ctest wiring
 boot/ kernel/ desktop/ explorer/ terminal/ root-manager/ theme-studio/
