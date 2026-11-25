@@ -6,7 +6,7 @@ Phases run in order; a phase is done only when its code builds and its tests pas
 |---|---|---|
 | 1 | Repository and build foundation | **Done (0.1.0)** |
 | 2 | SCREW Core services: process/resource monitoring, event bus, permissions, service management, filesystem monitoring (inotify) | **Done except live-systemd verification** (`docs/INTEGRATION_TESTS.md`). Not done: privileged writes (chmod/chown) - deliberately deferred to Root Manager, Phase 3 |
-| 3 | Explorer file manager and Root Manager (polkit-based elevation, audit log, backup before edits) | Planned |
+| 3 | Root Manager (polkit-based elevation, audit log, backup before edits) **then** Explorer file manager | Root Manager **done except real-pkexec verification** (`docs/INTEGRATION_TESTS.md`); Explorer next. Not done in Root Manager: service administration UI, recursive chmod/chown, remote/WORM audit shipping |
 | 4 | Desktop shell and labwc/Wayland integration (layer-shell) | Planned |
 | 5 | Dock, panels, window management | Planned |
 | 6 | Customization engine and Theme Studio (import/export) | Planned |

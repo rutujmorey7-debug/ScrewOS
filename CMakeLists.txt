@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 project(ScrewOS
-  VERSION 0.1.0
+  VERSION 0.3.0
   DESCRIPTION "SCREW OS - YOUR SYSTEM. YOUR RULES. YOUR OS."
   LANGUAGES C CXX)
 
@@ -33,6 +33,7 @@ function(screw_target_warnings target)
 endfunction()
 
 add_subdirectory(core)
+add_subdirectory(root-manager)
 
 if(SCREW_BUILD_GUI)
   find_package(Qt6 6.2 QUIET COMPONENTS Widgets)

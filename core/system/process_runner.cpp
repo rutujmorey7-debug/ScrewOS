@@ -4,9 +4,11 @@
 #include <poll.h>
 #include <signal.h>
 #include <spawn.h>
+#include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 
@@ -38,7 +40,8 @@ std::vector<std::string> buildEnvironment() {
 
 }  // namespace
 
-CommandResult runCommand(const std::vector<std::string>& argv, std::chrono::milliseconds timeout) {
+CommandResult runCommand(const std::vector<std::string>& argv, std::chrono::milliseconds timeout,
+                         std::string_view input) {
   CommandResult result;
   if (argv.empty() || argv[0].empty()) {
     result.startError = "empty command";
@@ -47,15 +50,27 @@ CommandResult runCommand(const std::vector<std::string>& argv, std::chrono::mill
 
   int outPipe[2] = {-1, -1};
   int errPipe[2] = {-1, -1};
-  if (::pipe2(outPipe, O_CLOEXEC) != 0 || ::pipe2(errPipe, O_CLOEXEC) != 0) {
-    result.startError = std::string("pipe2 failed: ") + std::strerror(errno);
-    closeFd(outPipe[0]); closeFd(outPipe[1]); closeFd(errPipe[0]); closeFd(errPipe[1]);
+  int inSock[2] = {-1, -1};  // [0] parent end, [1] child's stdin; only used when there is input
+  const bool hasInput = !input.empty();
+  const auto closeAll = [&] {
+    closeFd(outPipe[0]); closeFd(outPipe[1]);
+    closeFd(errPipe[0]); closeFd(errPipe[1]);
+    closeFd(inSock[0]); closeFd(inSock[1]);
+  };
+  if (::pipe2(outPipe, O_CLOEXEC) != 0 || ::pipe2(errPipe, O_CLOEXEC) != 0 ||
+      (hasInput && ::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, inSock) != 0)) {
+    result.startError = std::string("cannot create pipes: ") + std::strerror(errno);
+    closeAll();
     return result;
   }
 
   posix_spawn_file_actions_t actions;
   posix_spawn_file_actions_init(&actions);
-  posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+  if (hasInput) {
+    posix_spawn_file_actions_adddup2(&actions, inSock[1], 0);
+  } else {
+    posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+  }
   posix_spawn_file_actions_adddup2(&actions, outPipe[1], 1);
   posix_spawn_file_actions_adddup2(&actions, errPipe[1], 2);
 
@@ -73,18 +88,23 @@ CommandResult runCommand(const std::vector<std::string>& argv, std::chrono::mill
   posix_spawn_file_actions_destroy(&actions);
   closeFd(outPipe[1]);
   closeFd(errPipe[1]);
+  closeFd(inSock[1]);
 
   if (rc != 0) {
     result.startError = "cannot run '" + argv[0] + "': " + std::strerror(rc);
-    closeFd(outPipe[0]);
-    closeFd(errPipe[0]);
+    closeAll();
     return result;
   }
   result.started = true;
+  if (hasInput) {
+    const int flags = ::fcntl(inSock[0], F_GETFL);
+    ::fcntl(inSock[0], F_SETFL, flags | O_NONBLOCK);
+  }
 
   const auto deadline = std::chrono::steady_clock::now() + timeout;
   int fds[2] = {outPipe[0], errPipe[0]};
   std::string* sinks[2] = {&result.stdoutText, &result.stderrText};
+  std::size_t inputSent = 0;
 
   while (fds[0] >= 0 || fds[1] >= 0) {
     const auto remaining =
@@ -94,17 +114,32 @@ CommandResult runCommand(const std::vector<std::string>& argv, std::chrono::mill
       break;
     }
 
-    struct pollfd pfds[2];
+    struct pollfd pfds[3];
     for (int i = 0; i < 2; ++i) {
       pfds[i].fd = fds[i];  // a negative fd is ignored by poll()
       pfds[i].events = POLLIN;
       pfds[i].revents = 0;
     }
-    const int ready = ::poll(pfds, 2, static_cast<int>(remaining.count()));
+    pfds[2].fd = inSock[0];
+    pfds[2].events = POLLOUT;
+    pfds[2].revents = 0;
+
+    const int ready = ::poll(pfds, 3, static_cast<int>(remaining.count()));
     if (ready < 0) {
       if (errno == EINTR) continue;
       break;
     }
+
+    if (inSock[0] >= 0 && pfds[2].revents != 0) {
+      const ssize_t n = ::send(inSock[0], input.data() + inputSent, input.size() - inputSent, MSG_NOSIGNAL);
+      if (n > 0) inputSent += static_cast<std::size_t>(n);
+      const bool peerGone = n < 0 && errno != EAGAIN && errno != EINTR;
+      if (peerGone || inputSent == input.size()) {
+        if (!peerGone) ::shutdown(inSock[0], SHUT_WR);  // end-of-file for the child
+        closeFd(inSock[0]);
+      }
+    }
+
     for (int i = 0; i < 2; ++i) {
       if (fds[i] < 0 || pfds[i].revents == 0) continue;
       char buffer[4096];
@@ -126,6 +161,7 @@ CommandResult runCommand(const std::vector<std::string>& argv, std::chrono::mill
   if (result.timedOut) ::kill(pid, SIGKILL);
   closeFd(fds[0]);
   closeFd(fds[1]);
+  closeFd(inSock[0]);
 
   int status = 0;
   while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {

@@ -10,6 +10,11 @@ add_library(screw_core STATIC
   permissions/permissions.cpp
   system/filesystem_monitor.cpp
   system/file_utils.cpp
+  system/sha256.cpp
+  system/flat_json.cpp
+  system/atomic_write.cpp
+  system/audit_log.cpp
+  system/backup_store.cpp
   system/system_info.cpp
   system/process_monitor.cpp
   system/process_runner.cpp

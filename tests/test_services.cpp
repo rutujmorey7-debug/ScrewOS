@@ -265,3 +265,26 @@ SCREW_TEST(runCommand_truncatesHugeOutputWithoutHanging) {
   CHECK(r.outputTruncated);
   CHECK_EQ(r.stdoutText.size(), static_cast<std::size_t>(1U << 20));
 }
+
+SCREW_TEST(runCommand_deliversInputToStdinIncludingLargeAndBinaryData) {
+  const CommandResult small = runCommand({"cat"}, std::chrono::seconds(10), "hello stdin\n");
+  CHECK(small.succeeded());
+  CHECK_EQ(small.stdoutText, std::string("hello stdin\n"));
+
+  // Larger than a socket buffer and the output cap's chunking: forces several partial sends.
+  std::string big(900 * 1024, '\0');
+  for (std::size_t i = 0; i < big.size(); ++i) big[i] = static_cast<char>(i * 131 + 7);  // binary, has NULs
+  const CommandResult large = runCommand({"cat"}, std::chrono::seconds(20), big);
+  CHECK(large.succeeded());
+  CHECK(large.stdoutText == big);
+}
+
+SCREW_TEST(runCommand_childThatIgnoresInputDoesNotHangOrCrashTheCaller) {
+  const std::string big(4 * 1024 * 1024, 'x');
+  const auto t0 = std::chrono::steady_clock::now();
+  const CommandResult r = runCommand({"true"}, std::chrono::seconds(20), big);  // exits without reading
+  CHECK(r.started);
+  CHECK(!r.timedOut);
+  CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(10));
+  CHECK(runCommand({"true"}).succeeded());  // and we are still alive (no SIGPIPE)
+}

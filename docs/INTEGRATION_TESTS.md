@@ -28,3 +28,29 @@ Prerequisites: VM booted with systemd; `systemctl is-system-running` prints `run
 | 1 | Watch a tree larger than `fs.inotify.max_user_watches` (recursive) | `addWatch` fails with the limit hint and leaves no partial watches |
 | 2 | Watch a directory on NFS/9p/WSL `/mnt/c` | Document which events arrive; 9p/NFS changes from other hosts are expected to be missed |
 | 3 | Flood 100k file creations | An `fs.overflow` event is delivered; no crash |
+
+## Phase 3: Root Manager with real polkit/pkexec
+
+Status: **NOT YET RUN.** Unit and end-to-end tests drive the helper logic in-process (including
+the client's stdin/JSON protocol, exit-code handling, and dropped-privilege runs as `nobody`), but
+no test has ever executed `pkexec` or a polkit authentication agent.
+
+Prerequisites: Debian/Ubuntu VM with a desktop session, a normal user in the `sudo` group, and
+SCREW installed with `-DCMAKE_INSTALL_PREFIX=/usr` (polkit only reads `/usr/share/polkit-1/actions`).
+`pkaction --action-id org.screwos.root.helper --verbose` must list the action.
+
+| # | Step (as the normal user, graphical session) | Expected |
+|---|---|---|
+| 1 | `pkaction --action-id org.screwos.root.helper --verbose` | Shows `implicit active: auth_admin`, `implicit any/inactive: no`, and `exec.path` equal to the installed helper |
+| 2 | `RootClient::editFile("/etc/hostname-test", ...)` or `pkexec /usr/libexec/screw/screw-root-helper edit /etc/screw-test` with text on stdin | Authentication dialog appears; after approval the file exists and stdin content arrived intact (compare `sha256sum`) |
+| 3 | Repeat step 2 immediately | Asked to authenticate **again** (auth_admin, not auth_admin_keep) |
+| 4 | Dismiss the dialog / enter a wrong password | Client reports `cancelled`, file unchanged, no audit "ok" entry |
+| 5 | Same call from an SSH session or an inactive VT | Refused without a dialog (`allow_any`/`allow_inactive` = no) |
+| 6 | Edit `/etc/fstab` without `--confirm-critical`, then with it | First: `denied`, file untouched. Second: succeeds, backup id returned, audit line notes "critical path confirmed" |
+| 7 | `/var/log/screw/audit.jsonl` | Owner root, mode 0640, directory 0750; every call has a `started` line then `ok`/`failed`/`denied`; `uid`/`user` are the **desktop user**, not root |
+| 8 | Try `edit /var/log/screw/audit.jsonl` and `edit /var/lib/screw/backups/x` | `denied` even with `--confirm-critical` |
+| 9 | Make `/var/log/screw` unwritable (`chattr +i` on the log) and try an edit | Refused: "audit log is unavailable"; target file unchanged |
+| 10 | `restore` a backup of a file edited in step 2 | Original content, mode and owner back; a pre-restore backup id is reported |
+| 11 | Run `ps` during a call | Only `screw-root-helper` runs as root; the desktop/Control Center process stays unprivileged |
+| 12 | `chmod 4755` via helper without, then with confirmation | Denied, then allowed; `chown` clears setuid on regular files (kernel behaviour) |
+| 13 | Edit a file on a filesystem with SELinux/ACL/xattrs | Content and mode correct; **xattrs/ACLs are not preserved** (documented limitation) |

@@ -4,9 +4,9 @@
 
 SCREW OS is a Debian-based, Linux-kernel operating system with a custom Qt 6 / Wayland
 desktop (labwc compositor initially), Btrfs snapshots and systemd. This repository is the
-development tree. **Current version: 0.2.0-dev (Phase 2: Core services). It is not yet a bootable OS.**
+development tree. **Current version: 0.3.0-dev (Phase 3 in progress: Root Manager done, Explorer next). It is not yet a bootable OS.**
 
-## Status (0.2.0-dev)
+## Status (0.3.0-dev)
 
 | Area | State |
 |---|---|
@@ -15,6 +15,7 @@ development tree. **Current version: 0.2.0-dev (Phase 2: Core services). It is n
 | SCREW Core: event bus, process monitor, resource monitor (CPU/load/memory) | Working, unit-tested against fixture and real `/proc` |
 | SCREW Core: filesystem monitor (inotify), permissions/ownership inspection | Working, unit-tested on a real filesystem |
 | SCREW Core: service management (systemd via `systemctl`) | Parsers and logic unit-tested; **live systemd not yet tested** (see `docs/INTEGRATION_TESTS.md`) |
+| SCREW Root Manager: privileged helper (`screw-root-helper`), unprivileged client, path policy, atomic edits, backups, audit log, polkit policy | Logic unit- and end-to-end tested in-process and as `nobody`; **never run through real pkexec/polkit yet** (see `docs/INTEGRATION_TESTS.md`) |
 | SCREW Control Center (Qt 6): live System overview page only | Working, smoke-tested offscreen |
 | Everything else (Explorer, Root Manager, shell, dock, plugins, recovery, ISO, ...) | Not started - directories hold `.gitkeep` only |
 
@@ -47,7 +48,8 @@ core/             SCREW Core static library (screw::core)
   permissions/ events/               permissions inspection, event bus
 control-center/   Qt 6 application (first native SCREW app)
 tests/            unit tests (dependency-free framework) + ctest wiring
-boot/ kernel/ desktop/ explorer/ terminal/ root-manager/ theme-studio/
+root-manager/     privileged helper, client library, path policy (polkit action in packages/polkit)
+boot/ kernel/ desktop/ explorer/ terminal/ theme-studio/
 plugin-engine/ security/ recovery/ packages/ installer/   planned (empty)
 docs/             roadmap
 ```
@@ -68,3 +70,17 @@ level = info          # trace | debug | info | warning | error | critical
 
 WSL2 is for development only. Never touch Windows partitions or bootloaders; boot and
 installer work is tested in a VM or on dedicated hardware. See `docs/ROADMAP.md`.
+
+## Root Manager security model
+
+The desktop never runs as root. Privileged changes go through `screw-root-helper`, started by
+`pkexec`; polkit asks for administrator authentication on **every** call. The helper:
+- refuses relative/non-normalized paths, `/proc`, `/sys`, and its own audit log and backup store;
+- requires explicit confirmation for critical paths (`/etc/passwd`, `/etc/shadow`, sudoers, PAM, ssh,
+  `/boot`, `/dev`, system binaries) and for setting setuid/setgid bits;
+- writes an audit entry *before* acting and refuses to act if it cannot (fail-closed);
+- backs up an existing file before editing and refuses to edit if the backup fails;
+- replaces files atomically and refuses symlinks, directories, hard-linked files and virtual filesystems.
+
+It is a guard rail and record-keeper, not a sandbox against an administrator who chooses to use
+another root shell. Extended attributes and ACLs are not preserved by edits.
