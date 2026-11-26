@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
   QApplication::setApplicationVersion(kVersionString);
   QApplication::setOrganizationName("SCREW OS");
 
-  screw::controlcenter::MainWindow window(config);
+  screw::controlcenter::MainWindow window(config, configPath);
   window.show();
   SCREW_LOG_INFO("control-center", "window shown");
 

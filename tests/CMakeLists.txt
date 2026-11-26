@@ -5,7 +5,7 @@ screw_target_warnings(screw_test_support)
 
 function(screw_add_unit_test name)
   add_executable(${name} ${name}.cpp)
-  target_link_libraries(${name} PRIVATE screw::core screw::root screw::explorer screw_test_support)
+  target_link_libraries(${name} PRIVATE screw::core screw::root screw::explorer screw::motion screw_test_support)
   screw_target_warnings(${name})
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
@@ -29,6 +29,7 @@ screw_add_unit_test(test_explorer_listing)
 screw_add_unit_test(test_explorer_preview)
 screw_add_unit_test(test_explorer_search_usage)
 screw_add_unit_test(test_explorer_operations)
+screw_add_unit_test(test_motion)
 
 # Control Center command-line and offscreen smoke tests (no display needed).
 if(TARGET screw-control-center)
@@ -50,4 +51,15 @@ if(TARGET screw-explorer)
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
     PASS_REGULAR_EXPRESSION "explorer smoke: path=/usr rows=[1-9]"
     TIMEOUT 30)
+endif()
+
+if(TARGET screw-control-center)
+  set(CMAKE_AUTOMOC ON)
+  add_executable(test_motion_dialog test_motion_dialog.cpp
+    ../control-center/src/motion_dialog.cpp ../control-center/src/motion_dialog.h)
+  target_include_directories(test_motion_dialog PRIVATE ../control-center/src)
+  target_link_libraries(test_motion_dialog PRIVATE screw::core screw::motion Qt6::Widgets)
+  screw_target_warnings(test_motion_dialog)
+  add_test(NAME test_motion_dialog COMMAND test_motion_dialog)
+  set_tests_properties(test_motion_dialog PROPERTIES TIMEOUT 30)
 endif()

@@ -1,4 +1,7 @@
 #include "main_window.h"
+#include "motion_dialog.h"
+
+#include <QPushButton>
 
 #include <QFont>
 #include <QFrame>
@@ -49,7 +52,8 @@ QString buildStyleSheet(const screw::core::Palette& p, int radius, const QString
 
 }  // namespace
 
-MainWindow::MainWindow(const screw::core::Config& config, QWidget* parent) : QWidget(parent) {
+MainWindow::MainWindow(const screw::core::Config& config, std::string configPath, QWidget* parent)
+    : QWidget(parent), config_(config), configPath_(std::move(configPath)) {
   setObjectName("root");
   setWindowTitle(QString("SCREW Control Center %1").arg(screw::core::kVersionString));
   resize(780, 540);
@@ -85,6 +89,15 @@ MainWindow::MainWindow(const screw::core::Config& config, QWidget* parent) : QWi
   outer->addWidget(wordmark);
   outer->addWidget(tagline);
   outer->addWidget(version);
+
+  auto* motionButton = new QPushButton("Animation settings…", this);
+  motionButton->setObjectName("motionButton");
+  motionButton->setCursor(Qt::PointingHandCursor);
+  connect(motionButton, &QPushButton::clicked, this, [this] {
+    MotionDialog dialog(config_, configPath_, this);
+    dialog.exec();
+  });
+  outer->addWidget(motionButton, 0, Qt::AlignLeft);
 
   // Cards.
   auto* grid = new QGridLayout();

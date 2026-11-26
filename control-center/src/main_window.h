@@ -2,6 +2,8 @@
 
 #include <QWidget>
 
+#include <string>
+
 #include "screw/core/config.h"
 
 class QGridLayout;
@@ -21,12 +23,15 @@ class MainWindow : public QWidget {
   Q_OBJECT
 
  public:
-  explicit MainWindow(const screw::core::Config& config, QWidget* parent = nullptr);
+  /// `configPath` is where animation settings are saved (empty disables saving).
+  explicit MainWindow(const screw::core::Config& config, std::string configPath = {}, QWidget* parent = nullptr);
 
   /// Re-reads system information and updates every label. Called every 2 s.
   void refresh();
 
  private:
+  screw::core::Config config_;
+  std::string configPath_;
   QLabel* addCard(QGridLayout* grid, int row, int column, const QString& title);
 
   QLabel* hostValue_ = nullptr;
