@@ -4,7 +4,7 @@
 
 SCREW OS is a Debian-based, Linux-kernel operating system with a custom Qt 6 / Wayland
 desktop (labwc compositor initially), Btrfs snapshots and systemd. This repository is the
-development tree. **Current version: 0.3.0-dev (Phase 3 in progress: Root Manager done, Explorer next). It is not yet a bootable OS.**
+development tree. **Current version: 0.3.0 (Phase 3 complete: Root Manager and Explorer; Phase 4 not started). It is not yet a bootable OS.**
 
 ## Status (0.3.0-dev)
 
@@ -17,7 +17,7 @@ development tree. **Current version: 0.3.0-dev (Phase 3 in progress: Root Manage
 | SCREW Core: service management (systemd via `systemctl`) | Parsers and logic unit-tested; **live systemd not yet tested** (see `docs/INTEGRATION_TESTS.md`) |
 | SCREW Root Manager: privileged helper (`screw-root-helper`), unprivileged client, path policy, atomic edits, backups, audit log, polkit policy | Logic unit- and end-to-end tested in-process and as `nobody`; **never run through real pkexec/polkit yet** (see `docs/INTEGRATION_TESTS.md`) |
 | SCREW Control Center (Qt 6): live System overview page only | Working, smoke-tested offscreen |
-| Everything else (Explorer, Root Manager, shell, dock, plugins, recovery, ISO, ...) | Not started - directories hold `.gitkeep` only |
+| Everything else (shell, dock, plugins, recovery, ISO, ...) | Not started - directories hold `.gitkeep` only |
 
 Nothing in the UI is mocked: every value is read from `/proc`, `/etc/os-release` and `uname`.
 Anything the OS cannot report is shown as "unavailable".

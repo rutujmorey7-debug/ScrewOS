@@ -34,6 +34,7 @@ endfunction()
 
 add_subdirectory(core)
 add_subdirectory(root-manager)
+add_subdirectory(explorer)
 
 if(SCREW_BUILD_GUI)
   find_package(Qt6 6.2 QUIET COMPONENTS Widgets)
@@ -44,6 +45,7 @@ if(SCREW_BUILD_GUI)
       "or configure with -DSCREW_BUILD_GUI=OFF to build only the core library.")
   endif()
   add_subdirectory(control-center)
+  add_subdirectory(explorer/app)
 endif()
 
 if(SCREW_BUILD_TESTS)

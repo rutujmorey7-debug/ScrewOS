@@ -54,3 +54,27 @@ SCREW installed with `-DCMAKE_INSTALL_PREFIX=/usr` (polkit only reads `/usr/shar
 | 11 | Run `ps` during a call | Only `screw-root-helper` runs as root; the desktop/Control Center process stays unprivileged |
 | 12 | `chmod 4755` via helper without, then with confirmation | Denied, then allowed; `chown` clears setuid on regular files (kernel behaviour) |
 | 13 | Edit a file on a filesystem with SELinux/ACL/xattrs | Content and mode correct; **xattrs/ACLs are not preserved** (documented limitation) |
+
+## Phase 3: Explorer (manual GUI and real-filesystem checks)
+
+Status: **NOT YET RUN.** The library is unit-tested on temp directories (GCC and Clang+ASan/UBSan),
+and `screw-explorer --smoke` renders offscreen, but no human has clicked through the window, and
+no test has used a second real disk, Btrfs, or the user's real trash.
+
+Prerequisites: desktop session, a scratch folder `~/explorer-test`, a USB stick or second partition
+(ext4 or FAT), and a Btrfs volume if available.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `screw-explorer ~` ; open `/proc` and `/sys` | Status bar says kernel interface; Size column shows "—" |
+| 2 | Select a text file, an ELF binary, a PNG | Text preview / hex dump + MIME / format and pixel size |
+| 3 | Select a `chmod 4755` file and a world-writable file | Warnings listed in the properties panel |
+| 4 | Copy a 2 GB folder to the USB stick, cancel midway (not available yet: no cancel button; use `kill`) | No `.screw-copy.*` file named under the final name; known gap: temp file may remain after SIGKILL |
+| 5 | Cut a folder and paste onto the other filesystem | Copied, then removed from the source only after full success |
+| 6 | Paste a name that already exists | Conflict dialog: Keep both / Replace / Skip each behave as labelled |
+| 7 | Trash a file; look in `~/.local/share/Trash/files` and `info` | File and `.trashinfo` with percent-encoded Path and DeletionDate; GNOME/KDE can restore it |
+| 8 | Trash a file on the USB stick | Refused with a clear message; file NOT deleted |
+| 9 | Delete a folder containing a symlink to another folder | Link removed, target folder intact; confirmation dialog shown first |
+| 10 | Try to delete `/usr`, `~`, `/` from the UI | Refused with a reason |
+| 11 | Disk usage on a Btrfs subvolume with compressed files | On-disk and Apparent differ; hard links counted once; snapshot/reflink sharing is NOT detected (documented limitation) |
+| 12 | Search a large tree (`/usr`) | Works; known gap: UI freezes during the search because it runs on the UI thread |

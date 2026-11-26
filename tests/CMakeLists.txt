@@ -5,7 +5,7 @@ screw_target_warnings(screw_test_support)
 
 function(screw_add_unit_test name)
   add_executable(${name} ${name}.cpp)
-  target_link_libraries(${name} PRIVATE screw::core screw::root screw_test_support)
+  target_link_libraries(${name} PRIVATE screw::core screw::root screw::explorer screw_test_support)
   screw_target_warnings(${name})
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
@@ -24,6 +24,11 @@ screw_add_unit_test(test_atomic_write)
 screw_add_unit_test(test_backup_store)
 screw_add_unit_test(test_root_manager)
 screw_add_unit_test(test_root_helper)
+screw_add_unit_test(test_explorer_paths)
+screw_add_unit_test(test_explorer_listing)
+screw_add_unit_test(test_explorer_preview)
+screw_add_unit_test(test_explorer_search_usage)
+screw_add_unit_test(test_explorer_operations)
 
 # Control Center command-line and offscreen smoke tests (no display needed).
 if(TARGET screw-control-center)
@@ -36,5 +41,13 @@ if(TARGET screw-control-center)
   add_test(NAME control_center_offscreen_smoke COMMAND screw-control-center --smoke)
   set_tests_properties(control_center_offscreen_smoke PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    TIMEOUT 30)
+endif()
+
+if(TARGET screw-explorer)
+  add_test(NAME explorer_offscreen_smoke COMMAND screw-explorer --smoke /usr)
+  set_tests_properties(explorer_offscreen_smoke PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    PASS_REGULAR_EXPRESSION "explorer smoke: path=/usr rows=[1-9]"
     TIMEOUT 30)
 endif()
