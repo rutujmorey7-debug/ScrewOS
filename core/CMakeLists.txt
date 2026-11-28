@@ -12,6 +12,7 @@ add_library(screw_core STATIC
   system/file_utils.cpp
   system/sha256.cpp
   system/flat_json.cpp
+  system/json.cpp
   system/atomic_write.cpp
   system/audit_log.cpp
   system/backup_store.cpp

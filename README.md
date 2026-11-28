@@ -22,6 +22,10 @@ development tree. **Current version: 0.3.0 (Phase 3 complete: Root Manager and E
 Nothing in the UI is mocked: every value is read from `/proc`, `/etc/os-release` and `uname`.
 Anything the OS cannot report is shown as "unavailable".
 
+## Application filesystem
+
+`screw-appfs` manages apps in `~/.local/share/screw/program-files` (install, update, uninstall, launch, verify, repair, backup, restore). Design, API and honest limitations: `docs/SCREW_APPFS.md`.
+
 ## Building (Ubuntu 24.04 / WSL2)
 
 ```sh

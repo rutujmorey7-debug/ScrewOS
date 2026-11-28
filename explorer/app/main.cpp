@@ -10,6 +10,9 @@
 #include <iostream>
 
 #include "explorer_window.h"
+#include "screw/appfs/protection.h"
+#include "screw/appfs/screw_appfs.h"
+#include "screw/explorer/file_operations.h"
 
 int main(int argc, char** argv) {
   QApplication app(argc, argv);
@@ -20,6 +23,12 @@ int main(int argc, char** argv) {
     if (std::strcmp(argv[i], "--smoke") == 0) smoke = true;
     else if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) shot = argv[++i];
     else if (argv[i][0] == '/') start = argv[i];
+  }
+  // Keep the application filesystem's bookkeeping and installed apps safe from accidental deletion.
+  const std::string programFiles = screw::appfs::ScrewAppFS::default_root();
+  if (!programFiles.empty()) {
+    screw::explorer::setExtraProtection(
+        [programFiles](const std::string& path) { return screw::appfs::program_files_protection_reason(programFiles, path); });
   }
   screw::explorer_app::ExplorerWindow window(start);
   window.show();

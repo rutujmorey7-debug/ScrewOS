@@ -22,6 +22,7 @@
 #include <atomic>
 
 #include "directory_model.h"
+#include "screw/appfs/screw_appfs.h"
 #include "screw/core/palette.h"
 #include "screw/core/permissions.h"
 #include "screw/explorer/disk_usage.h"
@@ -100,6 +101,14 @@ ExplorerWindow::ExplorerWindow(const QString& startPath) {
   bar->addAction("Delete…", this, [this] { doDelete(); })->setShortcut(QKeySequence(Qt::SHIFT | Qt::Key_Delete));
   bar->addAction("Search…", this, [this] { doSearch(); })->setShortcut(QKeySequence::Find);
   bar->addAction("Disk usage", this, [this] { doDiskUsage(); });
+  bar->addAction("Program Files", this, [this] {
+    const std::string root = screw::appfs::ScrewAppFS::default_root();
+    if (root.empty() || !QDir(q(root)).exists()) {
+      status_->setText("No SCREW program files folder yet (nothing installed with screw-appfs).");
+      return;
+    }
+    navigate(q(root));
+  });
   auto* hidden = bar->addAction("Hidden", this, [this](bool on) { showHidden_ = on; reload(); });
   hidden->setCheckable(true);
   hidden->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_H));

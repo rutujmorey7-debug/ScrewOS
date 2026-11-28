@@ -1,5 +1,5 @@
 set(CMAKE_AUTOMOC ON)
 add_executable(screw-explorer main.cpp explorer_window.cpp explorer_window.h directory_model.cpp directory_model.h)
-target_link_libraries(screw-explorer PRIVATE screw::explorer screw::core Qt6::Widgets)
+target_link_libraries(screw-explorer PRIVATE screw::explorer screw::appfs screw::core Qt6::Widgets)
 screw_target_warnings(screw-explorer)
 install(TARGETS screw-explorer RUNTIME DESTINATION bin)

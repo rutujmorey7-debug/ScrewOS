@@ -82,4 +82,9 @@ OperationResult deletePermanently(const std::vector<std::string>& paths, const O
 /// disable commands instead of failing.
 std::string protectionReason(const std::string& path);
 
+/// Lets another subsystem add its own protected paths (e.g. ScrewAppFS). The callback receives a
+/// normalized absolute path and returns a reason, or "" to allow. Set once at start-up, before any
+/// operation runs; it is not synchronised. Pass an empty function to remove it.
+void setExtraProtection(std::function<std::string(const std::string&)> callback);
+
 }  // namespace screw::explorer

@@ -78,3 +78,25 @@ Prerequisites: desktop session, a scratch folder `~/explorer-test`, a USB stick 
 | 10 | Try to delete `/usr`, `~`, `/` from the UI | Refused with a reason |
 | 11 | Disk usage on a Btrfs subvolume with compressed files | On-disk and Apparent differ; hard links counted once; snapshot/reflink sharing is NOT detected (documented limitation) |
 | 12 | Search a large tree (`/usr`) | Works; known gap: UI freezes during the search because it runs on the UI thread |
+
+## ScrewAppFS (manual checks on a real Debian desktop)
+
+Status: **NOT YET RUN.** Unit and crash-injection tests pass on temp directories (GCC `-Werror`,
+Clang ASan/UBSan) in a root-owned sandbox; nothing below has been done on a real user session.
+
+Prerequisites: normal (non-root) user, desktop session, `screw-appfs` and `screw-explorer` built, a
+sample package from `screw-appfs pack`.
+
+| # | Step | Expected |
+|---|---|---|
+| 1 | `screw-appfs init`, `ls -la ~/.local/share/screw/program-files` | All folders mode 0700 |
+| 2 | Install the sample with `--grant-all`; run `screw-appfs launch <id> --wait` as your user | Runs; data dir written; no root involved. `launch` as root without `--allow-root` is refused |
+| 3 | Find the app in the desktop launcher (`~/.local/share/applications/screw-<id>.desktop`) and click it | Starts via `screw-appfs launch`; uninstall removes the entry |
+| 4 | `kill -9` the `screw-appfs install` of a large package at random moments (loop 50x), then `screw-appfs init` | Either old state or new state; `verify` OK; `runtime/` empty |
+| 5 | Pull the power (VM hard reset) during an update | Same as above after next `init` |
+| 6 | Edit a file in `apps/<id>/` by hand; `verify`, `launch`, `repair` | Detected; launch refused for a modified entry; repair restores |
+| 7 | In `screw-explorer`: press Program Files; try to delete `apps/<id>`, `registry`, `data/<id>` | Refused with a reason; files inside `data/<id>/documents` can be trashed |
+| 8 | Fill the quota via the API; check `df` on a Btrfs volume with compression | API refuses at the quota (apparent sizes); on-disk use differs (documented) |
+| 9 | Put the root on a different filesystem (bind mount, Btrfs subvolume) and repeat 2, 4 | Renames stay atomic only within one filesystem: **verify install does not span mounts** |
+| 10 | Run two `screw-appfs install` of different apps at once | Serialised by the flock; both succeed |
+| 11 | Symlink `data/<id>/documents/x` to `/etc`; read/write through the API | Refused |

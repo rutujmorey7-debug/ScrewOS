@@ -36,6 +36,8 @@ add_subdirectory(core)
 add_subdirectory(root-manager)
 add_subdirectory(explorer)
 add_subdirectory(motion)
+add_subdirectory(packaging)
+add_subdirectory(program-files)
 
 if(SCREW_BUILD_GUI)
   find_package(Qt6 6.2 QUIET COMPONENTS Widgets)

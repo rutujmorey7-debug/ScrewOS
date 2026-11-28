@@ -546,6 +546,15 @@ bool makeDirs(const std::string& path) {
 
 }  // namespace
 
+namespace {
+std::function<std::string(const std::string&)>& extraProtection() {
+  static std::function<std::string(const std::string&)> callback;
+  return callback;
+}
+}  // namespace
+
+void setExtraProtection(std::function<std::string(const std::string&)> callback) { extraProtection() = std::move(callback); }
+
 std::string protectionReason(const std::string& raw) {
   const auto path = normalizePath(raw);
   if (!path) return "not an absolute path";
@@ -555,6 +564,9 @@ std::string protectionReason(const std::string& raw) {
   const std::string home = homeDirectory();
   if (!home.empty() && isSameOrInside(home, *path)) {
     return *path == home ? "your home directory is protected" : "contains your home directory";
+  }
+  if (extraProtection()) {
+    if (std::string reason = extraProtection()(*path); !reason.empty()) return reason;
   }
   return {};
 }

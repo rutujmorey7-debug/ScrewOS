@@ -28,3 +28,5 @@ Each will get a written integration test plan in `docs/` when its phase starts.
 - GCC 13.3 and Clang 18.1.3, `-Wall -Wextra -Wpedantic -Wshadow -Wold-style-cast`, warnings as errors.
 - Clang with AddressSanitizer + UBSan: all tests pass.
 - Tests are run in a Linux VM, not WSL2 on the target laptop; hardware-specific behaviour is unverified.
+
+**Application filesystem (ScrewAppFS)** — done and unit/crash-tested: `program-files/`, `packaging/`, `screw-appfs` CLI, Explorer protection hook. See `docs/SCREW_APPFS.md`. Not done: kernel sandboxing, permission enforcement beyond `storage`, package signing, GUI App Store.
