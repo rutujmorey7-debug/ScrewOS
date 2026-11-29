@@ -1,0 +1,43 @@
+#pragma once
+
+#include <QObject>
+#include <QString>
+
+#include <memory>
+
+#include "app_registry.h"
+#include "screw/appfs/screw_appfs.h"
+#include "screw/desktop/window_manager.h"
+#include "theme_manager.h"
+
+namespace screw::shell {
+
+/// What built-in applications and shell widgets share. Owned by the ShellWindow.
+class ShellContext : public QObject {
+  Q_OBJECT
+ public:
+  ShellContext(ThemeManager& themes, QObject* parent = nullptr) : QObject(parent), themes_(themes) {}
+  ThemeManager& themes() { return themes_; }
+  desktop::WindowManager& windows() { return windows_; }
+  AppRegistry& registry() { return registry_; }
+  /// Lazily initialised application filesystem (only touches the disk when first needed).
+  appfs::ScrewAppFS* appfs();
+  const QString& appfsError() const noexcept { return appfsError_; }
+  /// Optional start argument for the app being created (e.g. a folder for Finder); set by the shell.
+  QString pendingArgument;
+
+ signals:
+  /// Asks the shell to open an application (by registry id); optional start argument (e.g. a folder).
+  void openRequested(const QString& appId, const QString& argument);
+  void quitRequested();
+  void notify(const QString& title, const QString& body);
+
+ private:
+  ThemeManager& themes_;
+  desktop::WindowManager windows_;
+  AppRegistry registry_;
+  std::unique_ptr<appfs::ScrewAppFS> appfs_;
+  QString appfsError_;
+};
+
+}  // namespace screw::shell
