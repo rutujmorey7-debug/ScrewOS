@@ -30,3 +30,5 @@ Each will get a written integration test plan in `docs/` when its phase starts.
 - Tests are run in a Linux VM, not WSL2 on the target laptop; hardware-specific behaviour is unverified.
 
 **Application filesystem (ScrewAppFS)** — done and unit/crash-tested: `program-files/`, `packaging/`, `screw-appfs` CLI, Explorer protection hook. See `docs/SCREW_APPFS.md`. Not done: kernel sandboxing, permission enforcement beyond `storage`, package signing, GUI App Store.
+
+**SCREW AI (offline inference)** - engine, model manager, conversations and tests done (`docs/SCREW_AI.md`); verified only with a random-weight test model. Gemma 3 270M itself not downloaded/tested (Hugging Face unreachable from the build environment). Not started: AI side panel, AI tools and permission modes, AI cursor, app builder, compatibility layers.
