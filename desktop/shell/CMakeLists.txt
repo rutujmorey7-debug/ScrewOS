@@ -7,7 +7,3 @@ target_link_libraries(screw-shell PRIVATE screw::desktop screw::explorer_ui scre
 screw_target_warnings(screw-shell)
 install(TARGETS screw-shell RUNTIME DESTINATION bin)
 
-# Headless smoke test: opens three apps in an offscreen shell and checks they are really on screen.
-add_test(NAME shell_smoke
-  COMMAND screw-shell --windowed 1280x800 --smoke --config ${CMAKE_CURRENT_BINARY_DIR}/smoke.conf)
-set_tests_properties(shell_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;HOME=${CMAKE_CURRENT_BINARY_DIR}" TIMEOUT 60)

@@ -22,7 +22,7 @@ Finder (Explorer), System (Control Center), Task Manager, Appearance, Applicatio
 
 ## Testing
 - Unit: `test_window_manager`, `test_theme`, `test_system_status`.
-- Offscreen: `shell_smoke` (ctest) opens three apps and checks they are visible.
+- Offscreen: `shell_offscreen_smoke` (ctest) opens three apps and checks they are visible.
 - Manual (NOT YET RUN on a real Wayland/labwc session): fullscreen startup, Alt+Tab/Alt+F4/Meta+arrows,
   snapping by dragging to edges, dock magnification with a mouse, workspace switching, launching an
   installed .screwapp from the dock.

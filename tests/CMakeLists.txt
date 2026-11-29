@@ -68,3 +68,13 @@ if(TARGET screw-control-center)
   add_test(NAME test_motion_dialog COMMAND test_motion_dialog)
   set_tests_properties(test_motion_dialog PROPERTIES TIMEOUT 30)
 endif()
+
+if(TARGET screw-shell)
+  # Opens three apps in an offscreen shell and checks that they are really visible.
+  add_test(NAME shell_offscreen_smoke
+    COMMAND screw-shell --windowed 1280x800 --smoke --config ${CMAKE_CURRENT_BINARY_DIR}/shell_smoke.conf)
+  set_tests_properties(shell_offscreen_smoke PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;HOME=${CMAKE_CURRENT_BINARY_DIR}"
+    PASS_REGULAR_EXPRESSION "SMOKE OK"
+    TIMEOUT 60)
+endif()
