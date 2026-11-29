@@ -1,5 +1,7 @@
 #include "screw/ai/model_manager.h"
 
+#include <filesystem>
+
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/stat.h>
@@ -61,7 +63,9 @@ std::string stringField(const core::JsonValue& o, const char* key) {
 }
 
 core::Status ensureDir(const std::string& dir) {
-  if (::mkdir(dir.c_str(), 0755) != 0 && errno != EEXIST) return core::Status::failure("cannot create " + dir);
+  std::error_code ec;
+  std::filesystem::create_directories(dir, ec);
+  if (ec) return core::Status::failure("cannot create " + dir + ": " + ec.message());
   return core::Status::success();
 }
 }  // namespace

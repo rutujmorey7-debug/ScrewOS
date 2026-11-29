@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QPointer>
 #include <QStringList>
 #include <QWidget>
 
@@ -9,10 +10,13 @@
 #include "screw/desktop/window_manager.h"
 
 class QLabel;
+class QPropertyAnimation;
 class QTimer;
 
 namespace screw::shell {
 
+class AiPanel;
+class AiService;
 class AppFrame;
 class DesktopView;
 class Dock;
@@ -37,6 +41,11 @@ class ShellWindow : public QWidget {
   Dock* dock() const noexcept { return dock_; }
   TopBar* topBar() const noexcept { return top_; }
   int visibleFrameCount() const;
+  AiPanel* aiPanel() const noexcept { return aiPanel_; }
+  AiService* aiService() const noexcept { return aiService_; }
+  bool aiOpen() const noexcept { return aiOpen_; }
+  /// Opens or closes the AI side panel (animated; the work area shrinks while it is open).
+  void setAiOpen(bool open);
   QStringList notificationHistory() const { return history_; }
   void showNotification(const QString& title, const QString& body);
 
@@ -65,6 +74,10 @@ class ShellWindow : public QWidget {
   std::map<QString, int> external_;  // app id -> pid of a process we started
   QStringList history_;
   int cascade_ = 0;
+  AiService* aiService_ = nullptr;
+  AiPanel* aiPanel_ = nullptr;
+  QPointer<QPropertyAnimation> aiAnim_;
+  bool aiOpen_ = false;
 };
 
 }  // namespace screw::shell

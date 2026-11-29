@@ -50,7 +50,7 @@ SCREW_TEST(ai_catalogParsing) {
 
 SCREW_TEST(ai_importChecksDigestAndMagic) {
   Tmp t;
-  ModelManager mm((t.dir / "models").string());
+  ModelManager mm((t.dir / "a" / "b" / "models").string());  // parents do not exist yet
   const auto digest = screw::core::sha256File(kModel);
   CHECK(digest.has_value());
   // Wrong digest: refused, nothing installed.
@@ -86,7 +86,7 @@ SCREW_TEST(ai_downloadRefusedWithoutDigestOrHttps) {
 
 SCREW_TEST(ai_conversationStoreRoundTrip) {
   Tmp t;
-  ConversationStore store((t.dir / "chats").string());
+  ConversationStore store((t.dir / "x" / "y" / "chats").string());  // parents do not exist yet
   Conversation c = store.create("Hello", "be brief");
   CHECK(isValidConversationId(c.id));
   c.messages.push_back({"user", "hi \"there\"\n", false});
@@ -100,7 +100,7 @@ SCREW_TEST(ai_conversationStoreRoundTrip) {
   CHECK(back.messages[1].incomplete);
   CHECK_EQ(store.list().size(), static_cast<std::size_t>(1));
   // A corrupt file is reported, not silently replaced.
-  std::ofstream(t.dir / "chats" / "bad.json") << "{oops";
+  std::ofstream(t.dir / "x" / "y" / "chats" / "bad.json") << "{oops";
   std::vector<std::string> skipped;
   CHECK_EQ(store.list(&skipped).size(), static_cast<std::size_t>(1));
   CHECK_EQ(skipped.size(), static_cast<std::size_t>(1));

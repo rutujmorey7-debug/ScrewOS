@@ -179,6 +179,13 @@ TopBar::TopBar(ShellContext& context, QWidget* parent) : QWidget(parent), ctx_(c
   battery_ = new QLabel;
   row->addWidget(network_);
   row->addWidget(battery_);
+  ai_ = new QToolButton;
+  ai_->setText("AI");
+  ai_->setToolTip("SCREW AI (Ctrl+Shift+A)");
+  ai_->setCheckable(true);
+  flat(ai_);
+  connect(ai_, &QToolButton::clicked, this, &TopBar::aiRequested);
+  row->addWidget(ai_);
   bell_ = new QToolButton;
   bell_->setText("Notifications");
   flat(bell_);
@@ -237,6 +244,8 @@ void TopBar::refreshIndicators() {
     network_->show();
   }
 }
+
+void TopBar::setAiActive(bool active) { ai_->setChecked(active); }
 
 void TopBar::setNotifications(const QStringList& history) {
   bell_->setText(history.isEmpty() ? "Notifications" : QString("Notifications (%1)").arg(history.size()));

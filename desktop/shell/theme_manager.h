@@ -36,6 +36,8 @@ class ThemeManager : public QObject {
   /// Dock pinning, persisted as "dock.pinned" (comma separated app ids).
   QStringList dockPinned() const;
   bool setDockPinned(const QStringList& ids);
+  /// Persists one arbitrary setting (for shell features such as the AI panel). Does not touch the theme.
+  bool setSetting(const std::string& key, const std::string& value);
 
   /// Duration for window/dock effects honouring the animation settings; 0 = do not animate.
   int animationMs(double baseMs) const;

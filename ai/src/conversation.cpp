@@ -1,5 +1,9 @@
 #include "screw/ai/conversation.h"
 
+#include <sys/stat.h>
+
+#include <filesystem>
+
 #include <dirent.h>
 #include <sys/stat.h>
 
@@ -65,7 +69,12 @@ Conversation ConversationStore::create(const std::string& title, const std::stri
 
 core::Status ConversationStore::save(const Conversation& c) const {
   if (!isValidConversationId(c.id)) return core::Status::failure("invalid conversation id");
-  if (::mkdir(dir_.c_str(), 0700) != 0 && errno != EEXIST) return core::Status::failure("cannot create " + dir_);
+  {
+    std::error_code ec;
+    std::filesystem::create_directories(dir_, ec);  // creates missing parents too (first run under ~/.local/share)
+    if (ec) return core::Status::failure("cannot create " + dir_ + ": " + ec.message());
+    ::chmod(dir_.c_str(), 0700);
+  }
   using core::JsonValue;
   JsonValue root = JsonValue::makeObject();
   root.set("version", JsonValue::makeInt(1));

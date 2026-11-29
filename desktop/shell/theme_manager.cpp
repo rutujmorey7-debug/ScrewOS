@@ -73,6 +73,11 @@ QStringList ThemeManager::dockPinned() const {
   return out;
 }
 
+bool ThemeManager::setSetting(const std::string& key, const std::string& value) {
+  if (!config_.set(key, value).isOk()) return false;
+  return save();
+}
+
 bool ThemeManager::setDockPinned(const QStringList& ids) {
   if (!config_.set("dock.pinned", ids.join(',').toStdString()).isOk()) return false;
   const bool saved = save();

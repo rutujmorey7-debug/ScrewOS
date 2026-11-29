@@ -29,7 +29,7 @@ DesktopView::DesktopView(ShellContext& context, QWidget* parent) : QWidget(paren
   icons_->setGridSize(QSize(96, 92));
   icons_->setSelectionMode(QAbstractItemView::ExtendedSelection);
   icons_->setFrameShape(QFrame::NoFrame);
-  icons_->setStyleSheet("QListWidget{background:transparent;color:#F0EEE7;} QListWidget::item:selected{background:rgba(255,106,56,0.35);border-radius:6px;}");
+  icons_->setStyleSheet("QListWidget{background:transparent;color:#F0EEE7;border:none;} QListWidget::item:selected{background:rgba(255,106,56,0.35);border-radius:6px;}");
   icons_->setTextElideMode(Qt::ElideMiddle);
   icons_->setContextMenuPolicy(Qt::NoContextMenu);  // the desktop menu handles right-clicks
   connect(icons_, &QListWidget::itemActivated, this, [this](QListWidgetItem* item) {

@@ -13,6 +13,8 @@
 #include <QShortcut>
 #include <QTimer>
 
+#include "ai_panel.h"
+#include "ai_service.h"
 #include "app_frame.h"
 #include "desktop_view.h"
 #include "dock.h"
@@ -30,6 +32,15 @@ ShellWindow::ShellWindow(ShellContext& context, QWidget* parent) : QWidget(paren
   desktop_ = new DesktopView(ctx_, this);
   top_ = new TopBar(ctx_, this);
   dock_ = new Dock(ctx_, this);
+  aiService_ = new AiService(ctx_.themes(), this);
+  aiPanel_ = new AiPanel(ctx_, *aiService_, this);
+  aiPanel_->hide();
+  connect(aiPanel_, &AiPanel::closeRequested, this, [this] { setAiOpen(false); });
+  connect(aiPanel_, &AiPanel::layoutPreferenceChanged, this, [this] {
+    if (!aiAnim_.isNull()) aiAnim_->stop();  // a stale animation target must not win over the new layout
+    relayout();
+  });
+  connect(top_, &TopBar::aiRequested, this, [this] { setAiOpen(!aiOpen_); });
   toast_ = new QLabel(this);
   toast_->setObjectName("toast");
   toast_->setWordWrap(true);
@@ -127,10 +138,23 @@ void ShellWindow::relayout() {
   const QSize ds = dock_->preferredSize();
   dock_->resize(ds);
   const int margin = 6;
+  // The AI panel takes a strip on one side while open; windows and the dock stay out of it.
+  int leftReserve = 0;
+  int rightReserve = 0;
+  if (aiOpen_) {
+    (aiPanel_->side() == AiPanel::Side::Left ? leftReserve : rightReserve) = aiPanel_->panelWidth();
+    aiPanel_->setFixedWidth(aiPanel_->panelWidth());
+    aiPanel_->setFixedHeight(full.height() - topH);
+    if (aiAnim_.isNull() || aiAnim_->state() != QAbstractAnimation::Running) {
+      aiPanel_->move(aiPanel_->side() == AiPanel::Side::Left ? 0 : full.width() - aiPanel_->panelWidth(), topH);
+    }
+  }
+  const int freeLeft = leftReserve;
+  const int freeWidth = full.width() - leftReserve - rightReserve;
   switch (t.dockPosition) {
-    case desktop::DockPosition::Bottom: dock_->move((full.width() - ds.width()) / 2, full.height() - ds.height() - margin); break;
-    case desktop::DockPosition::Left: dock_->move(margin, topH + (full.height() - topH - ds.height()) / 2); break;
-    case desktop::DockPosition::Right: dock_->move(full.width() - ds.width() - margin, topH + (full.height() - topH - ds.height()) / 2); break;
+    case desktop::DockPosition::Bottom: dock_->move(freeLeft + (freeWidth - ds.width()) / 2, full.height() - ds.height() - margin); break;
+    case desktop::DockPosition::Left: dock_->move(freeLeft + margin, topH + (full.height() - topH - ds.height()) / 2); break;
+    case desktop::DockPosition::Right: dock_->move(full.width() - rightReserve - ds.width() - margin, topH + (full.height() - topH - ds.height()) / 2); break;
   }
   // Windows maximize into the area the dock does not cover (the dock at rest, not its magnified size).
   const int reserve = t.dockSize + 2 * 10 + 8 + margin;
@@ -138,11 +162,58 @@ void ShellWindow::relayout() {
   if (t.dockPosition == desktop::DockPosition::Bottom) work.h -= reserve;
   else if (t.dockPosition == desktop::DockPosition::Left) { work.x += reserve; work.w -= reserve; }
   else work.w -= reserve;
+  work.x += leftReserve;
+  work.w -= leftReserve + rightReserve;
   ctx_.windows().setScreen({0, 0, full.width(), full.height()}, work);
   for (auto& [id, frame] : frames_) frame->syncFromModel(false);
   dock_->raise();
+  if (aiOpen_) aiPanel_->raise();
   top_->raise();
   toast_->move(full.width() - toast_->width() - 14, topH + 10);
+}
+
+void ShellWindow::setAiOpen(bool open) {
+  if (open == aiOpen_) return;
+  aiOpen_ = open;
+  top_->setAiActive(open);
+  ctx_.themes().setSetting("ai.panel.open", open ? "1" : "0");
+  const int topH = ctx_.themes().theme().topBarHeight;
+  if (!aiAnim_.isNull()) aiAnim_->stop();
+  if (open) {
+    aiPanel_->show();
+    relayout();  // reserves the strip and places the panel at its final position
+    const QPoint target = aiPanel_->pos();
+    const int off = aiPanel_->side() == AiPanel::Side::Left ? -aiPanel_->width() : width();
+    const int ms = ctx_.themes().animationMs(220);
+    if (ms > 0) {
+      aiPanel_->move(off, topH);
+      aiAnim_ = new QPropertyAnimation(aiPanel_, "pos", this);
+      aiAnim_->setDuration(ms);
+      aiAnim_->setStartValue(QPoint(off, topH));
+      aiAnim_->setEndValue(target);
+      aiAnim_->setEasingCurve(QEasingCurve::OutCubic);
+      connect(aiAnim_, &QPropertyAnimation::finished, this, [this] { if (aiOpen_) relayout(); });
+      aiAnim_->start(QAbstractAnimation::DeleteWhenStopped);
+    }
+    aiPanel_->focusInput();
+  } else {
+    const int ms = ctx_.themes().animationMs(180);
+    if (ms > 0) {
+      const int off = aiPanel_->side() == AiPanel::Side::Left ? -aiPanel_->width() : width();
+      aiAnim_ = new QPropertyAnimation(aiPanel_, "pos", this);
+      aiAnim_->setDuration(ms);
+      aiAnim_->setStartValue(aiPanel_->pos());
+      aiAnim_->setEndValue(QPoint(off, topH));
+      aiAnim_->setEasingCurve(QEasingCurve::InCubic);
+      connect(aiAnim_, &QPropertyAnimation::finished, this, [this] {
+        if (!aiOpen_) aiPanel_->hide();
+      });
+      aiAnim_->start(QAbstractAnimation::DeleteWhenStopped);
+    } else {
+      aiPanel_->hide();
+    }
+    relayout();
+  }
 }
 
 void ShellWindow::resizeEvent(QResizeEvent*) { relayout(); }
@@ -365,6 +436,7 @@ void ShellWindow::installShortcuts() {
     connect(sc, &QShortcut::activated, this, std::move(fn));
   };
   auto& wm = ctx_.windows();
+  add(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_A), [this] { setAiOpen(!aiOpen_); });
   add(QKeySequence(Qt::ALT | Qt::Key_Tab), [&wm] { wm.cycleFocus(true); });
   add(QKeySequence(Qt::ALT | Qt::SHIFT | Qt::Key_Tab), [&wm] { wm.cycleFocus(false); });
   add(QKeySequence(Qt::ALT | Qt::Key_F4), [&wm] { if (wm.focused() != desktop::kNoWindow) wm.close(wm.focused()); });

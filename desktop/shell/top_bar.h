@@ -42,12 +42,14 @@ class TopBar : public QWidget {
   /// Rebuilds menus, workspace buttons and the app name from the window model.
   void refreshFromModel();
   void setNotifications(const QStringList& history);
+  void setAiActive(bool active);  ///< Shows the AI button as pressed while the panel is open.
   QString appName() const;
   QString clockText() const;
   void refreshIndicators();
 
  signals:
   void notificationsRequested();
+  void aiRequested();
 
  protected:
   void paintEvent(QPaintEvent*) override;
@@ -64,6 +66,7 @@ class TopBar : public QWidget {
   QWidget* workspaceHost_;
   QLabel* battery_;
   QLabel* network_;
+  QToolButton* ai_;
   QToolButton* bell_;
   QToolButton* controls_;
   QLabel* clock_;
