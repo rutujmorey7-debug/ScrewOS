@@ -1,58 +1,78 @@
 #include "desktop_view.h"
 
+#include <QColorDialog>
 #include <QContextMenuEvent>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFile>
+#include <QFileDialog>
 #include <QFileIconProvider>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QListWidget>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QPainter>
-#include <QTimer>
 #include <QUrl>
-#include <cmath>
 
 #include "shell_context.h"
 
 namespace screw::shell {
 
+constexpr int kGridW = 78;
+constexpr int kGridH = 68;
+
+/// Icon view whose items snap to the grid after being dragged.
+class IconList : public QListWidget {
+ public:
+  using QListWidget::QListWidget;
+  void snapToGrid() {
+    for (int i = 0; i < count(); ++i) {
+      QListWidgetItem* it = item(i);
+      const QRect r = visualItemRect(it);
+      const int col = std::max(0, (r.left() + kGridW / 2) / kGridW);
+      const int row = std::max(0, (r.top() + kGridH / 2) / kGridH);
+      setPositionForIndex(QPoint(col * kGridW, row * kGridH), indexFromItem(it));
+    }
+  }
+  void arrange() {
+    const int rows = std::max(1, viewport()->height() / kGridH);
+    for (int i = 0; i < count(); ++i) setPositionForIndex(QPoint((i / rows) * kGridW, (i % rows) * kGridH), indexFromItem(item(i)));
+  }
+
+ protected:
+  void mouseReleaseEvent(QMouseEvent* e) override {
+    QListWidget::mouseReleaseEvent(e);
+    if (e->button() == Qt::LeftButton) snapToGrid();
+  }
+};
+
 DesktopView::DesktopView(ShellContext& context, QWidget* parent) : QWidget(parent), ctx_(context) {
   folder_ = QDir::homePath() + "/Desktop";
-  icons_ = new QListWidget(this);
+  icons_ = new IconList(this);
   icons_->setViewMode(QListView::IconMode);
   icons_->setMovement(QListView::Free);  // drag icons to arrange them
   icons_->setFlow(QListView::TopToBottom);
   icons_->setWrapping(true);
   icons_->setResizeMode(QListView::Adjust);
-  icons_->setIconSize(QSize(48, 48));
-  icons_->setGridSize(QSize(96, 92));
+  icons_->setIconSize(QSize(32, 32));
+  icons_->setGridSize(QSize(kGridW, kGridH));
+  icons_->setSpacing(0);
   icons_->setSelectionMode(QAbstractItemView::ExtendedSelection);
   icons_->setFrameShape(QFrame::NoFrame);
-  icons_->setStyleSheet("QListWidget{background:transparent;color:#F0EEE7;border:none;} QListWidget::item:selected{background:rgba(255,106,56,0.35);border-radius:6px;}");
+  icons_->setWordWrap(true);
+  icons_->setStyleSheet("QListWidget{background:transparent;color:white;border:none;} QListWidget::item:selected{background:#0A246A;color:white;}");
   icons_->setTextElideMode(Qt::ElideMiddle);
   icons_->setContextMenuPolicy(Qt::NoContextMenu);  // the desktop menu handles right-clicks
   connect(icons_, &QListWidget::itemActivated, this, [this](QListWidgetItem* item) {
     const QString path = item->data(Qt::UserRole).toString();
-    if (QFileInfo(path).isDir()) emit ctx_.openRequested("org.screwos.finder", path);
+    if (QFileInfo(path).isDir()) emit ctx_.openRequested("org.screwos.explorer", path);
     else if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path))) emit ctx_.notify("Cannot open file", "No application is registered for " + QFileInfo(path).fileName());
   });
   watcher_ = new QFileSystemWatcher(this);
   connect(watcher_, &QFileSystemWatcher::directoryChanged, this, [this] { reloadIcons(); });
+  connect(&ctx_.themes(), &ThemeManager::themeChanged, this, [this] { update(); });
   reloadIcons();
-
-  ambient_ = new QTimer(this);
-  ambient_->setInterval(66);  // about 15 fps: the animation is slow, so more would only burn CPU
-  connect(ambient_, &QTimer::timeout, this, [this] {
-    phase_ += 0.0035;
-    update();
-  });
-  connect(&ctx_.themes(), &ThemeManager::themeChanged, this, [this] {
-    updateTimer();
-    update();
-  });
-  connect(&ctx_.themes(), &ThemeManager::motionChanged, this, [this] { updateTimer(); });
-  updateTimer();
 }
 
 void DesktopView::reloadIcons() {
@@ -67,13 +87,13 @@ void DesktopView::reloadIcons() {
     item->setToolTip(fi.absoluteFilePath());
     icons_->addItem(item);
   }
+  icons_->arrange();
 }
 
+void DesktopView::arrangeIcons() { icons_->arrange(); }
 int DesktopView::iconCount() const { return icons_->count(); }
 
-void DesktopView::resizeEvent(QResizeEvent*) {
-  icons_->setGeometry(8, ctx_.themes().theme().topBarHeight + 8, width() / 3, height() - 220);
-}
+void DesktopView::resizeEvent(QResizeEvent*) { icons_->setGeometry(4, 4, width() - 8, height() - 8); }
 
 void DesktopView::setSnapPreview(desktop::Snap zone) {
   if (zone == preview_) return;
@@ -81,51 +101,28 @@ void DesktopView::setSnapPreview(desktop::Snap zone) {
   update();
 }
 
-void DesktopView::setAmbientAllowed(bool allowed) {
-  ambientAllowed_ = allowed;
-  updateTimer();
-}
-
-void DesktopView::updateTimer() {
-  const bool run = ambientAllowed_ && ctx_.themes().ambientMotionAllowed() && isVisible();
-  if (run && !ambient_->isActive()) ambient_->start();
-  else if (!run && ambient_->isActive()) ambient_->stop();
-}
-
-void DesktopView::drawGradient(QPainter& p, const QString& name) {
-  const core::Palette pal = desktop::resolvePalette(ctx_.themes().effective());
-  QColor a("#080A0B"), b("#14191C"), glowA(QString::fromStdString(pal.accent)), glowB(QString::fromStdString(pal.secondary));
-  if (name == "aurora") {
-    a = QColor("#0B1417");
-    b = QColor("#10242B");
-    glowA = QColor(pal.secondary.c_str());
-    glowB = QColor("#8B5CF6");
-  } else if (name == "graphite") {
-    a = QColor("#101214");
-    b = QColor("#1B1F22");
-    glowA = glowB = QColor("#A9B2B7");
+QString DesktopView::createNew(bool folder) {
+  QDir().mkpath(folder_);
+  const QString base = folder ? "New Folder" : "New Text Document";
+  const QString ext = folder ? "" : ".txt";
+  QString path;
+  for (int n = 1; n < 1000; ++n) {
+    path = folder_ + "/" + base + (n == 1 ? "" : QString(" (%1)").arg(n)) + ext;
+    if (!QFileInfo::exists(path)) break;
   }
-  if (!pal.dark) {
-    a = QColor("#F0EEE7");
-    b = QColor("#E4E1D6");
+  bool ok = false;
+  if (folder) {
+    ok = QDir().mkdir(path);
+  } else {
+    QFile f(path);
+    ok = f.open(QIODevice::WriteOnly | QIODevice::NewOnly);
   }
-  QLinearGradient base(0, 0, width() * 0.3, height());
-  base.setColorAt(0, a);
-  base.setColorAt(1, b);
-  p.fillRect(rect(), base);
-  if (ctx_.themes().effective().reducedGraphics) return;  // flat: no glows
-  const double w = width(), h = height();
-  auto blob = [&](double cx, double cy, double radius, QColor c, double alpha) {
-    QRadialGradient g(cx, cy, radius);
-    c.setAlphaF(alpha);
-    g.setColorAt(0, c);
-    c.setAlphaF(0);
-    g.setColorAt(1, c);
-    p.fillRect(rect(), g);
-  };
-  const double dx = std::sin(phase_) * w * 0.04, dy = std::cos(phase_ * 0.8) * h * 0.04;
-  blob(w * 0.78 + dx, h * 0.18 + dy, std::max(w, h) * 0.55, glowA, pal.dark ? 0.20 : 0.18);
-  blob(w * 0.15 - dx, h * 0.88 - dy, std::max(w, h) * 0.50, glowB, pal.dark ? 0.12 : 0.12);
+  if (!ok) {
+    emit ctx_.notify("Cannot create item", "Could not create " + path);
+    return {};
+  }
+  reloadIcons();
+  return path;
 }
 
 void DesktopView::paintEvent(QPaintEvent*) {
@@ -142,48 +139,77 @@ void DesktopView::paintEvent(QPaintEvent*) {
       image_ = QPixmap(path);
     }
     if (image_.isNull()) {
-      drawGradient(p, "ember");  // unreadable image: fall back visibly rather than show black
+      p.fillRect(rect(), QColor("#3A6EA5"));  // unreadable image: show the default colour, not black
     } else {
-      const QPixmap scaled = image_.scaled(size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+      const QPixmap scaled = image_.scaled(size(), Qt::KeepAspectRatioByExpanding, Qt::FastTransformation);
       p.drawPixmap((width() - scaled.width()) / 2, (height() - scaled.height()) / 2, scaled);
     }
   } else {
-    drawGradient(p, QString::fromStdString(wp.value));
+    // Static subtle vertical gradients (legacy names from older settings files).
+    const QString name = QString::fromStdString(wp.value);
+    QColor top("#3A6EA5"), bottom("#1F3F66");
+    if (name == "aurora") { top = QColor("#2F7D7A"); bottom = QColor("#1B4A4F"); }
+    else if (name == "graphite") { top = QColor("#6B7075"); bottom = QColor("#3C4044"); }
+    else if (name == "ember") { top = QColor("#8A4B3A"); bottom = QColor("#4A2A22"); }
+    QLinearGradient g(0, 0, 0, height());
+    g.setColorAt(0, top);
+    g.setColorAt(1, bottom);
+    p.fillRect(rect(), g);
   }
   if (preview_ != desktop::Snap::None) {
     const desktop::Rect r = ctx_.windows().snapRect(preview_);
-    QColor c(QString::fromStdString(ctx_.themes().theme().accent));
-    c.setAlphaF(0.22);
-    p.setPen(QPen(QColor(QString::fromStdString(ctx_.themes().theme().accent)), 2));
-    p.setBrush(c);
-    p.drawRoundedRect(QRect(r.x, r.y, r.w, r.h).adjusted(6, 6, -6, -6), 12, 12);
+    QPen pen(QColor("#FFFFFF"), 3, Qt::DotLine);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(QRect(r.x, r.y, r.w, r.h).adjusted(2, 2, -3, -3));
   }
 }
 
 void DesktopView::contextMenuEvent(QContextMenuEvent* e) {
   QMenu menu(this);
-  menu.addAction("New Finder window", this, [this] { emit ctx_.openRequested("org.screwos.finder", {}); });
-  menu.addAction("Open Desktop folder", this, [this] { emit ctx_.openRequested("org.screwos.finder", folder_); })->setEnabled(QDir(folder_).exists());
+  auto& wm = ctx_.windows();
+  menu.addAction("Open Desktop folder", this, [this] { emit ctx_.openRequested("org.screwos.explorer", folder_); })->setEnabled(QDir(folder_).exists());
+  auto* newMenu = menu.addMenu("New");
+  newMenu->addAction("Folder", this, [this] { createNew(true); });
+  newMenu->addAction("Text Document", this, [this] { createNew(false); });
+  menu.addSeparator();
+  menu.addAction("Arrange Icons", this, [this] { arrangeIcons(); });
+  menu.addAction("Refresh", this, [this] { reloadIcons(); });
   menu.addSeparator();
   auto* wall = menu.addMenu("Wallpaper");
-  for (const char* name : {"ember", "aurora", "graphite"}) {
-    wall->addAction(QString(name).replace(0, 1, QString(name).left(1).toUpper()), this, [this, name] {
+  struct Swatch { const char* name; const char* color; };
+  for (const Swatch& s : {Swatch{"Classic blue", "#3A6EA5"}, Swatch{"Teal", "#008080"}, Swatch{"Grey", "#808080"}, Swatch{"Dark blue", "#1E2A38"}, Swatch{"Black", "#000000"}}) {
+    wall->addAction(s.name, this, [this, s] {
       desktop::Theme t = ctx_.themes().theme();
-      t.wallpaper = std::string("gradient:") + name;
+      t.wallpaper = std::string("solid:") + s.color;
       ctx_.themes().setTheme(t);
     });
   }
-  menu.addAction("Appearance settings…", this, [this] { emit ctx_.openRequested("org.screwos.appearance", {}); });
-  QAction* reduced = menu.addAction("Reduced graphics");
-  reduced->setCheckable(true);
-  reduced->setChecked(ctx_.themes().theme().reducedGraphics);
-  connect(reduced, &QAction::toggled, this, [this](bool on) {
+  wall->addSeparator();
+  wall->addAction("Other colour…", this, [this] {
+    const QColor c = QColorDialog::getColor(Qt::white, this, "Desktop colour");
+    if (!c.isValid()) return;
     desktop::Theme t = ctx_.themes().theme();
-    t.reducedGraphics = on;
+    t.wallpaper = "solid:" + c.name(QColor::HexRgb).toUpper().toStdString();
     ctx_.themes().setTheme(t);
   });
+  wall->addAction("Picture…", this, [this] {
+    const QString f = QFileDialog::getOpenFileName(this, "Choose a wallpaper", QDir::homePath(), "Images (*.png *.jpg *.jpeg *.bmp)");
+    if (f.isEmpty()) return;
+    desktop::Theme t = ctx_.themes().theme();
+    t.wallpaper = "image:" + f.toStdString();
+    ctx_.themes().setTheme(t);
+  });
+  auto* desks = menu.addMenu("Virtual desktops");
+  for (int i = 0; i < wm.workspaceCount(); ++i) {
+    QAction* a = desks->addAction(QString("Desktop %1").arg(i + 1), this, [&wm, i] { wm.switchWorkspace(i); });
+    a->setCheckable(true);
+    a->setChecked(i == wm.currentWorkspace());
+  }
+  desks->addSeparator();
+  desks->addAction("New desktop", this, [&wm] { wm.addWorkspace(); })->setEnabled(wm.workspaceCount() < desktop::WindowManager::kMaxWorkspaces);
   menu.addSeparator();
-  menu.addAction("Refresh icons", this, [this] { reloadIcons(); });
+  menu.addAction("Properties", this, [this] { emit ctx_.openRequested("org.screwos.appearance", {}); });
   menu.exec(e->globalPos());
 }
 

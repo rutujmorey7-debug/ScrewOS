@@ -1,5 +1,6 @@
 #include "ai_service.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QMetaObject>
@@ -177,17 +178,24 @@ void AiService::send(const ai::Conversation& conversation, const QString& userTe
           return true;
         },
         &cancel_);
-    post([this, copy, r] {
+    post([this, copy, r]() mutable {
+      QString saveError;
       setState(State::Ready);
       QString summary;
+      ai::Conversation saved = copy;
       if (r.status.isOk()) {
+        saved.updatedAt = QDateTime::currentSecsSinceEpoch();
+        if (saved.createdAt == 0) saved.createdAt = saved.updatedAt;
+        const core::Status ss = store_.save(saved);  // saved here, so a reply is kept even if the window was closed
+        if (!ss.isOk()) saveError = QString::fromStdString(ss.message());
         summary = QString("%1 tokens, %2 tok/s, stopped: %3").arg(r.generation.generatedTokens).arg(r.generation.tokensPerSecond, 0, 'f', 1).arg(ai::toString(r.generation.stop));
         if (r.droppedMessages > 0) summary += QString(", %1 older messages left out to fit the context").arg(r.droppedMessages);
       } else {
         summary = QString::fromStdString(r.status.message());
       }
+      if (!saveError.isEmpty()) summary += " (could not save the conversation: " + saveError + ")";
       emit activity((r.status.isOk() ? "Reply: " : "Reply failed: ") + summary);
-      emit turnFinished(copy, r.status.isOk(), summary);
+      emit turnFinished(saved, r.status.isOk(), summary);
     });
   });
 }

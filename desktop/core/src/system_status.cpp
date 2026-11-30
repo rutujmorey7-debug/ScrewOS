@@ -78,4 +78,20 @@ std::optional<BacklightStatus> readBacklight(const std::string& sysRoot) {
   return std::nullopt;
 }
 
+std::vector<std::string> readSoundCards(const std::string& procRoot) {
+  std::vector<std::string> cards;
+  std::ifstream in(procRoot + "/asound/cards");
+  std::string line;
+  while (std::getline(in, line)) {
+    // "  0 [PCH            ]: HDA-Intel - HDA Intel PCH"  (the second, indented line describes the same card)
+    const auto bracket = line.find('[');
+    const auto close = line.find(']');
+    if (bracket == std::string::npos || close == std::string::npos || close < bracket) continue;
+    std::string name = line.substr(bracket + 1, close - bracket - 1);
+    while (!name.empty() && name.back() == ' ') name.pop_back();
+    if (!name.empty() && cards.size() < 16) cards.push_back(name);
+  }
+  return cards;
+}
+
 }  // namespace screw::desktop

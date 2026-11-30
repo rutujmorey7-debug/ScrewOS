@@ -1,5 +1,7 @@
 #include "shell_context.h"
 
+#include "ai_service.h"
+
 namespace screw::shell {
 
 appfs::ScrewAppFS* ShellContext::appfs() {
@@ -12,6 +14,11 @@ appfs::ScrewAppFS* ShellContext::appfs() {
     appfs_ = std::move(fs);
   }
   return appfs_.get();
+}
+
+AiService* ShellContext::ai() {
+  if (ai_ == nullptr) ai_ = new AiService(themes_, this);
+  return ai_;
 }
 
 }  // namespace screw::shell

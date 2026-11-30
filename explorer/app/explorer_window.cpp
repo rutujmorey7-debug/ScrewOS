@@ -5,6 +5,13 @@
 #include <QClipboard>
 #include <QDir>
 #include <QDockWidget>
+#include <QFileInfo>
+#include <QFileSystemModel>
+#include <QListView>
+#include <QMenu>
+#include <QStackedWidget>
+#include <QToolButton>
+#include <QTreeView>
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QKeySequence>
@@ -19,6 +26,9 @@
 #include <QToolBar>
 #include <QVBoxLayout>
 
+#include <QSet>
+
+#include <algorithm>
 #include <atomic>
 
 #include "directory_model.h"
@@ -36,7 +46,9 @@ namespace ex = screw::explorer;
 
 struct Pane {
   QWidget* widget = nullptr;
+  QStackedWidget* stack = nullptr;
   QTableView* view = nullptr;
+  QListView* list = nullptr;
   DirectoryModel* model = nullptr;
   ex::NavigationHistory history{"/"};
 };
@@ -59,7 +71,7 @@ QString explorerStyleSheet() {
 }  // namespace
 
 ExplorerWindow::ExplorerWindow(const QString& startPath) {
-  setWindowTitle("SCREW Explorer");
+  setWindowTitle("File Explorer");
   resize(1100, 700);
   setStyleSheet(explorerStyleSheet());
 
@@ -82,15 +94,35 @@ ExplorerWindow::ExplorerWindow(const QString& startPath) {
 
   auto* bar = addToolBar("Navigation");
   bar->setMovable(false);
-  back_ = bar->addAction("◀", this, [this] { if (pane()->history.back()) reload(); });
-  forward_ = bar->addAction("▶", this, [this] { if (pane()->history.forward()) reload(); });
-  up_ = bar->addAction("▲", this, [this] { if (pane()->history.up()) reload(); });
+  back_ = bar->addAction("Back", this, [this] { if (pane()->history.back()) reload(); });
+  forward_ = bar->addAction("Forward", this, [this] { if (pane()->history.forward()) reload(); });
+  up_ = bar->addAction("Up", this, [this] { if (pane()->history.up()) reload(); });
+  bar->addAction("Refresh", this, [this] { refresh(); })->setShortcut(Qt::Key_F5);
+  bar->addAction("Root (/)", this, [this] { navigate("/"); })->setToolTip("Browse the whole filesystem from /. Writing outside your own files needs permissions you may not have.");
   back_->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Left));
   forward_->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Right));
   up_->setShortcut(QKeySequence(Qt::ALT | Qt::Key_Up));
+  // The address bar gets its own row so it is never squeezed by the buttons.
+  auto* addressBar = new QToolBar("Address");
+  addressBar->setMovable(false);
+  addToolBarBreak();
+  addToolBar(addressBar);
+  addressBar->addWidget(new QLabel(" Address: "));
   pathEdit_ = new QLineEdit;
-  bar->addWidget(pathEdit_);
+  pathEdit_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+  addressBar->addWidget(pathEdit_);
   connect(pathEdit_, &QLineEdit::returnPressed, this, [this] { navigate(pathEdit_->text()); });
+  {
+    auto* viewButton = new QToolButton;
+    viewButton->setText("View");
+    viewButton->setPopupMode(QToolButton::InstantPopup);
+    auto* vm = new QMenu(viewButton);
+    vm->addAction("Details", this, [this] { setViewMode(ViewMode::Details); });
+    vm->addAction("List", this, [this] { setViewMode(ViewMode::List); });
+    vm->addAction("Icons", this, [this] { setViewMode(ViewMode::Icons); });
+    viewButton->setMenu(vm);
+    bar->addWidget(viewButton);
+  }
   bar->addAction("New tab", this, [this] { addTab(q(pane()->history.current())); })->setShortcut(QKeySequence::AddTab);
   bar->addAction("New folder", this, [this] { doNewFolder(); });
   bar->addAction("Copy", this, [this] { doCopy(false); })->setShortcut(QKeySequence::Copy);
@@ -113,12 +145,34 @@ ExplorerWindow::ExplorerWindow(const QString& startPath) {
   hidden->setCheckable(true);
   hidden->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_H));
 
+  treeModel_ = new QFileSystemModel(this);
+  treeModel_->setFilter(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Drives);
+  treeModel_->setRootPath("/");
+  tree_ = new QTreeView;
+  tree_->setModel(treeModel_);
+  for (int c = 1; c < treeModel_->columnCount(); ++c) tree_->hideColumn(c);
+  tree_->setHeaderHidden(true);
+  tree_->setUniformRowHeights(true);
+  tree_->setRootIndex(treeModel_->index("/").parent());  // show "/" itself as the top node
+  tree_->expand(treeModel_->index("/"));
+  auto* treeDock = new QDockWidget("Folders", this);
+  treeDock->setWidget(tree_);
+  treeDock->setFeatures(QDockWidget::NoDockWidgetFeatures);
+  addDockWidget(Qt::LeftDockWidgetArea, treeDock);
+  resizeDocks({treeDock}, {190}, Qt::Horizontal);
+  connect(tree_, &QTreeView::clicked, this, [this](const QModelIndex& i) {
+    const QString path = treeModel_->filePath(i);
+    if (!path.isEmpty() && path != currentPath()) navigate(path);
+  });
+
   preview_ = new QPlainTextEdit;
   preview_->setReadOnly(true);
   auto* dock = new QDockWidget("Preview / Properties", this);
   dock->setWidget(preview_);
   dock->setFeatures(QDockWidget::NoDockWidgetFeatures);
   addDockWidget(Qt::RightDockWidgetArea, dock);
+  resizeDocks({dock}, {170}, Qt::Horizontal);
+  dock->setMinimumWidth(120);
 
   status_ = new QLabel;
   statusBar()->addWidget(status_, 1);
@@ -154,8 +208,30 @@ void ExplorerWindow::addTab(const QString& path) {
   p->view->setColumnWidth(DirectoryModel::PermissionsColumn, 110);
   p->view->setWordWrap(false);
   p->view->setDragEnabled(false);  // drag and drop between panes is not implemented yet
-  p->widget = p->view;
+  p->list = new QListView;
+  p->list->setModel(p->model);
+  p->list->setSelectionModel(p->view->selectionModel());  // one selection for every view mode
+  p->list->setSelectionMode(QAbstractItemView::ExtendedSelection);
+  p->list->setUniformItemSizes(true);
+  p->list->setWordWrap(false);
+  p->list->setDragEnabled(false);
+  p->view->setSelectionMode(QAbstractItemView::ExtendedSelection);
+  p->stack = new QStackedWidget;
+  p->stack->addWidget(p->view);
+  p->stack->addWidget(p->list);
+  p->widget = p->stack;
   p->widget->setProperty("pane", QVariant::fromValue(static_cast<void*>(p)));
+  for (QAbstractItemView* v : {static_cast<QAbstractItemView*>(p->view), static_cast<QAbstractItemView*>(p->list)}) {
+    v->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(v, &QWidget::customContextMenuRequested, this, [this, v](const QPoint& pos) {
+      // Right-clicking an unselected row selects it first, like every file manager.
+      const QModelIndex i = v->indexAt(pos);
+      if (i.isValid() && !v->selectionModel()->isRowSelected(i.row(), QModelIndex())) {
+        v->selectionModel()->select(i, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+      }
+      showContextMenu(v->viewport()->mapToGlobal(pos));
+    });
+  }
   const int idx = tabs_->addTab(p->widget, QFileInfo(path).fileName().isEmpty() ? "/" : QFileInfo(path).fileName());
   tabs_->setCurrentIndex(idx);
   connect(p->view, &QTableView::doubleClicked, this, [this](const QModelIndex& i) {
@@ -167,8 +243,14 @@ void ExplorerWindow::addTab(const QString& path) {
       }
     }
   });
+  connect(p->list, &QListView::doubleClicked, this, [this](const QModelIndex& i) {
+    if (const auto* e = pane()->model->entryAt(i.row())) {
+      if (e->isEnterable()) navigate(q(e->path));
+    }
+  });
   connect(p->view->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] { updatePreview(); });
   reload();
+  setViewMode(mode_);
 }
 
 void ExplorerWindow::navigate(const QString& path) {
@@ -202,14 +284,19 @@ void ExplorerWindow::reload() {
   if (p->model->listing().truncated) msg += " — list truncated";
   if (!p->model->listing().warnings.empty()) msg += QString(" — %1 warning(s)").arg(p->model->listing().warnings.size());
   if (err.isEmpty()) status_->setText(msg);
+  syncTree();
   updatePreview();
 }
 
 QStringList ExplorerWindow::selectedPaths() const {
   QStringList out;
   if (!pane()) return out;
-  for (const auto& idx : pane()->view->selectionModel()->selectedRows()) {
-    if (const auto* e = pane()->model->entryAt(idx.row())) out << q(e->path);
+  QSet<int> rows;
+  for (const auto& idx : pane()->view->selectionModel()->selectedIndexes()) rows.insert(idx.row());
+  QList<int> sorted = rows.values();
+  std::sort(sorted.begin(), sorted.end());
+  for (const int r : sorted) {
+    if (const auto* e = pane()->model->entryAt(r)) out << q(e->path);
   }
   return out;
 }
@@ -255,6 +342,64 @@ void ExplorerWindow::showProperties() {
     default: text += q(pv.note); break;
   }
   preview_->setPlainText(text);
+}
+
+void ExplorerWindow::useHostStyle() { setStyleSheet(QString()); }
+bool ExplorerWindow::hasNavigationTree() const { return tree_ != nullptr; }
+ExplorerWindow::ViewMode ExplorerWindow::viewMode() const { return mode_; }
+void ExplorerWindow::refresh() { reload(); }
+
+void ExplorerWindow::setViewMode(ViewMode mode) {
+  mode_ = mode;
+  for (int i = 0; i < tabs_->count(); ++i) {
+    auto* p = static_cast<Pane*>(tabs_->widget(i)->property("pane").value<void*>());
+    if (p == nullptr) continue;
+    if (mode == ViewMode::Details) {
+      p->stack->setCurrentWidget(p->view);
+    } else {
+      p->list->setViewMode(mode == ViewMode::Icons ? QListView::IconMode : QListView::ListMode);
+      p->list->setIconSize(mode == ViewMode::Icons ? QSize(32, 32) : QSize(16, 16));
+      p->list->setGridSize(mode == ViewMode::Icons ? QSize(96, 70) : QSize());
+      p->list->setFlow(mode == ViewMode::Icons ? QListView::LeftToRight : QListView::TopToBottom);
+      p->list->setWrapping(true);
+      p->list->setResizeMode(QListView::Adjust);
+      p->list->setMovement(QListView::Static);
+      p->stack->setCurrentWidget(p->list);
+    }
+  }
+}
+
+void ExplorerWindow::syncTree() {
+  if (tree_ == nullptr || pane() == nullptr) return;
+  const QModelIndex idx = treeModel_->index(q(pane()->history.current()));
+  if (!idx.isValid()) return;
+  const QSignalBlocker block(tree_);
+  tree_->setCurrentIndex(idx);
+  tree_->scrollTo(idx);
+}
+
+void ExplorerWindow::showContextMenu(const QPoint& globalPos) {
+  const QStringList sel = selectedPaths();
+  QMenu menu(this);
+  const bool one = sel.size() == 1;
+  const bool any = !sel.isEmpty();
+  bool canEnter = false;
+  if (one) canEnter = QFileInfo(sel.front()).isDir();
+  menu.addAction("Open", this, [this, sel] { if (QFileInfo(sel.front()).isDir()) navigate(sel.front()); })->setEnabled(one && canEnter);
+  menu.addAction("Open in new tab", this, [this, sel] { addTab(sel.front()); setViewMode(mode_); })->setEnabled(one && canEnter);
+  menu.addSeparator();
+  menu.addAction("Cut", this, [this] { doCopy(true); })->setEnabled(any);
+  menu.addAction("Copy", this, [this] { doCopy(false); })->setEnabled(any);
+  menu.addAction("Paste", this, [this] { doPaste(); })->setEnabled(!clipboard_.isEmpty());
+  menu.addSeparator();
+  menu.addAction("Rename", this, [this] { doRename(); })->setEnabled(one);
+  menu.addAction("Move to Trash", this, [this] { doTrash(); })->setEnabled(any);
+  menu.addAction("Delete permanently…", this, [this] { doDelete(); })->setEnabled(any);
+  menu.addSeparator();
+  menu.addAction("New Folder", this, [this] { doNewFolder(); });
+  menu.addAction("Refresh", this, [this] { refresh(); });
+  menu.addAction("Search here…", this, [this] { doSearch(); });
+  menu.exec(globalPos);
 }
 
 bool ExplorerWindow::reportResult(const QString& title, const ex::OperationResult& r) {

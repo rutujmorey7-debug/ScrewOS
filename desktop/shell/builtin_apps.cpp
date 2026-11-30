@@ -1,4 +1,6 @@
 #include "builtin_apps.h"
+#include "ai_window.h"
+#include "classic_apps.h"
 
 #include <pwd.h>
 #include <signal.h>
@@ -63,6 +65,9 @@ class TaskManager : public QWidget {
     table_->setSelectionMode(QAbstractItemView::SingleSelection);
     table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     table_->verticalHeader()->hide();
+    table_->verticalHeader()->setDefaultSectionSize(18);  // compact classic rows
+    table_->setShowGrid(false);
+    table_->setAlternatingRowColors(false);
     table_->horizontalHeader()->setStretchLastSection(true);
     table_->setColumnWidth(0, 70);
     table_->setColumnWidth(1, 220);
@@ -193,72 +198,38 @@ class AppearancePanel : public QScrollArea {
     form->addRow(status_);
 
     preset_ = new QComboBox;
-    preset_->addItems({"(custom)", "midnight", "daylight", "glass", "minimal", "contrast"});
-    form->addRow("Preset", preset_);
-    mode_ = combo({"dark", "light"});
-    form->addRow("Mode", mode_);
-    style_ = combo({"solid", "glass", "minimal"});
-    form->addRow("Surface style", style_);
+    preset_->addItems({"(custom)", "classic", "xp", "classic-dark", "contrast"});
+    form->addRow("Scheme", preset_);
+    mode_ = combo({"light", "dark"});
+    form->addRow("Colours", mode_);
+    style_ = combo({"solid", "minimal"});
+    form->addRow("Controls", style_);
     accent_ = new QPushButton;
-    form->addRow("Accent colour", accent_);
+    form->addRow("Title bar / selection colour", accent_);
     wallpaper_ = new QComboBox;
-    wallpaper_->addItems({"gradient:ember", "gradient:aurora", "gradient:graphite", "solid", "image…"});
+    wallpaper_->addItems({"gradient:graphite", "gradient:aurora", "gradient:ember", "solid", "image…"});
     form->addRow("Wallpaper", wallpaper_);
-
-    radius_ = spin(0, 28);
-    form->addRow("Window corner radius", radius_);
-    opacity_ = dspin(0.5, 1.0, 0.02);
-    form->addRow("Window/title opacity", opacity_);
-    blur_ = spin(0, 60);
-    blur_->setEnabled(false);
-    blur_->setToolTip("Backdrop blur needs compositor support, which labwc does not provide yet. The value is saved but not drawn.");
-    form->addRow("Blur (not drawn yet)", blur_);
-
-    dockSize_ = spin(32, 96);
-    form->addRow("Dock icon size", dockSize_);
-    dockPos_ = combo({"bottom", "left", "right"});
-    form->addRow("Dock position", dockPos_);
-    dockOpacity_ = dspin(0.2, 1.0, 0.05);
-    form->addRow("Dock opacity", dockOpacity_);
-    dockSpacing_ = spin(0, 24);
-    form->addRow("Dock icon spacing", dockSpacing_);
-    dockMag_ = dspin(1.0, 2.5, 0.1);
-    form->addRow("Dock magnification", dockMag_);
-
     topBar_ = spin(22, 44);
-    form->addRow("Top bar height", topBar_);
-    topBarTranslucent_ = new QCheckBox("Translucent top bar");
-    form->addRow(topBarTranslucent_);
+    form->addRow("Taskbar height", topBar_);
     font_ = new QFontComboBox;
     form->addRow("Font", font_);
     fontSize_ = spin(8, 20);
     form->addRow("Font size", fontSize_);
-    reduced_ = new QCheckBox("Reduced graphics (no glows, translucency or blur; for low-end hardware)");
-    form->addRow(reduced_);
-
-    animations_ = new QCheckBox("Animations");
-    reducedMotion_ = new QCheckBox("Reduce motion (no springs, bounce or large movement)");
-    speed_ = dspin(0.25, 4.0, 0.25);
+    animations_ = new QCheckBox("Window animations (off keeps the desktop fastest)");
     form->addRow(animations_);
-    form->addRow(reducedMotion_);
-    form->addRow("Animation speed", speed_);
 
     auto* reset = new QPushButton("Reset appearance to defaults");
     form->addRow(reset);
 
-    for (auto* w : {static_cast<QWidget*>(mode_), static_cast<QWidget*>(style_), static_cast<QWidget*>(dockPos_)}) {
-      connect(static_cast<QComboBox*>(w), &QComboBox::currentIndexChanged, this, [this] { apply(); });
-    }
-    for (auto* s : {radius_, dockSize_, dockSpacing_, topBar_, fontSize_}) connect(s, &QSpinBox::valueChanged, this, [this] { apply(); });
-    for (auto* s : {opacity_, dockOpacity_, dockMag_, speed_}) connect(s, &QDoubleSpinBox::valueChanged, this, [this] { apply(); });
-    for (auto* c : {topBarTranslucent_, reduced_, animations_, reducedMotion_}) connect(c, &QCheckBox::toggled, this, [this] { apply(); });
+    for (auto* c : {mode_, style_}) connect(c, &QComboBox::currentIndexChanged, this, [this] { apply(); });
+    for (auto* sp : {topBar_, fontSize_}) connect(sp, &QSpinBox::valueChanged, this, [this] { apply(); });
+    connect(animations_, &QCheckBox::toggled, this, [this] { apply(); });
     connect(font_, &QFontComboBox::currentFontChanged, this, [this] { apply(); });
     connect(preset_, &QComboBox::activated, this, [this](int) {
       desktop::Theme t;
       if (desktop::themePreset(preset_->currentText().toStdString(), t)) {
         t.fontFamily = ctx_.themes().theme().fontFamily;
         t.fontSize = ctx_.themes().theme().fontSize;
-        t.reducedGraphics = ctx_.themes().theme().reducedGraphics;
         ctx_.themes().setTheme(t);
       }
     });
@@ -304,7 +275,7 @@ class AppearancePanel : public QScrollArea {
     if (text.startsWith("gradient:")) {
       t.wallpaper = text.toStdString();
     } else if (text == "solid") {
-      const QColor c = QColorDialog::getColor(QColor("#14191C"), this, "Wallpaper colour");
+      const QColor c = QColorDialog::getColor(QColor("#3A6EA5"), this, "Wallpaper colour");
       if (!c.isValid()) return load();
       t.wallpaper = "solid:" + c.name(QColor::HexRgb).toUpper().toStdString();
     } else {
@@ -320,24 +291,11 @@ class AppearancePanel : public QScrollArea {
     desktop::Theme t = ctx_.themes().theme();
     t.mode = mode_->currentText() == "light" ? desktop::ThemeMode::Light : desktop::ThemeMode::Dark;
     t.style = style_->currentText() == "solid" ? desktop::SurfaceStyle::Solid : style_->currentText() == "minimal" ? desktop::SurfaceStyle::Minimal : desktop::SurfaceStyle::Glass;
-    t.windowRadius = radius_->value();
-    t.windowOpacity = opacity_->value();
-    t.dockSize = dockSize_->value();
-    t.dockPosition = dockPos_->currentText() == "left" ? desktop::DockPosition::Left : dockPos_->currentText() == "right" ? desktop::DockPosition::Right : desktop::DockPosition::Bottom;
-    t.dockOpacity = dockOpacity_->value();
-    t.dockSpacing = dockSpacing_->value();
-    t.dockMagnification = dockMag_->value();
     t.topBarHeight = topBar_->value();
-    t.topBarTranslucent = topBarTranslucent_->isChecked();
     t.fontFamily = font_->currentFont().family().toStdString();
     t.fontSize = fontSize_->value();
-    t.reducedGraphics = reduced_->isChecked();
     auto m = ctx_.themes().motion();
     m.enabled = animations_->isChecked();
-    m.reducedMotion = reducedMotion_->isChecked();
-    m.speed = speed_->value();
-    const bool themeChanged = true;
-    (void)themeChanged;
     ctx_.themes().setMotion(m);
     ctx_.themes().setTheme(t);
   }
@@ -349,23 +307,11 @@ class AppearancePanel : public QScrollArea {
     mode_->setCurrentText(desktop::toString(t.mode));
     style_->setCurrentText(desktop::toString(t.style));
     accent_->setText(QString::fromStdString(t.accent));
-    accent_->setStyleSheet(QString("QPushButton{background:%1;color:#080A0B;font-weight:600;}").arg(QString::fromStdString(t.accent)));
-    radius_->setValue(t.windowRadius);
-    opacity_->setValue(t.windowOpacity);
-    blur_->setValue(t.blurRadius);
-    dockSize_->setValue(t.dockSize);
-    dockPos_->setCurrentText(desktop::toString(t.dockPosition));
-    dockOpacity_->setValue(t.dockOpacity);
-    dockSpacing_->setValue(t.dockSpacing);
-    dockMag_->setValue(t.dockMagnification);
+    accent_->setStyleSheet(QString("QPushButton{background:%1;color:#FFFFFF;}").arg(QString::fromStdString(t.accent)));
     topBar_->setValue(t.topBarHeight);
-    topBarTranslucent_->setChecked(t.topBarTranslucent);
     if (!t.fontFamily.empty()) font_->setCurrentFont(QFont(QString::fromStdString(t.fontFamily)));
     fontSize_->setValue(t.fontSize);
-    reduced_->setChecked(t.reducedGraphics);
     animations_->setChecked(m.enabled);
-    reducedMotion_->setChecked(m.reducedMotion);
-    speed_->setValue(m.speed);
     wallpaper_->setCurrentText(QString::fromStdString(t.wallpaper).startsWith("gradient:") ? QString::fromStdString(t.wallpaper)
                                : QString::fromStdString(t.wallpaper).startsWith("solid:") ? "solid" : "image…");
     QString msg;
@@ -380,11 +326,10 @@ class AppearancePanel : public QScrollArea {
   ShellContext& ctx_;
   bool loading_ = false;
   QLabel* status_;
-  QComboBox *preset_, *mode_, *style_, *wallpaper_, *dockPos_;
+  QComboBox *preset_, *mode_, *style_, *wallpaper_;
   QPushButton* accent_;
-  QSpinBox *radius_, *blur_, *dockSize_, *dockSpacing_, *topBar_, *fontSize_;
-  QDoubleSpinBox *opacity_, *dockOpacity_, *dockMag_, *speed_;
-  QCheckBox *topBarTranslucent_, *reduced_, *animations_, *reducedMotion_;
+  QSpinBox *topBar_, *fontSize_;
+  QCheckBox* animations_;
   QFontComboBox* font_;
 };
 
@@ -551,14 +496,15 @@ void registerBuiltinApps(ShellContext& ctx) {
   auto& reg = ctx.registry();
   {
     AppDescriptor a;
-    a.id = "org.screwos.finder";
-    a.name = "Finder";
+    a.id = "org.screwos.explorer";
+    a.name = "File Explorer";
     a.glyph = "F";
     a.defaultSize = {980, 620};
     a.minimumSize = {560, 360};
     a.create = [](ShellContext& c) -> QWidget* {
       const QString start = c.pendingArgument.isEmpty() ? QDir::homePath() : c.pendingArgument;
       auto* w = new explorer_app::ExplorerWindow(start);
+      w->useHostStyle();
       w->setWindowFlags(Qt::Widget);
       return w;
     };
@@ -566,13 +512,15 @@ void registerBuiltinApps(ShellContext& ctx) {
   }
   {
     AppDescriptor a;
-    a.id = "org.screwos.system";
-    a.name = "System";
+    a.id = "org.screwos.settings";
+    a.name = "Settings";
     a.glyph = "S";
     a.defaultSize = {760, 560};
     a.singleInstance = true;
     a.create = [](ShellContext& c) -> QWidget* {
-      return new controlcenter::MainWindow(c.themes().config(), c.themes().configPath());
+      auto* w = new controlcenter::MainWindow(c.themes().config(), c.themes().configPath());
+      w->setStyleSheet(QString());  // use the desktop's style, not the standalone one
+      return w;
     };
     reg.add(a);
   }
@@ -609,14 +557,60 @@ void registerBuiltinApps(ShellContext& ctx) {
   }
   {
     AppDescriptor a;
-    a.id = "org.screwos.about";
-    a.name = "About SCREW OS";
+    a.id = "org.screwos.sysinfo";
+    a.name = "System Information";
     a.glyph = "i";
     a.defaultSize = {520, 420};
     a.resizable = false;
     a.singleInstance = true;
     a.pinnedByDefault = false;
     a.create = [](ShellContext&) -> QWidget* { return makeAbout(); };
+    reg.add(a);
+  }
+  {
+    AppDescriptor a;
+    a.id = "org.screwos.ai";
+    a.name = "SCREW AI";
+    a.glyph = "AI";
+    a.defaultSize = {640, 460};
+    a.minimumSize = {460, 340};
+    a.singleInstance = true;
+    a.create = [](ShellContext& c) -> QWidget* { return createAiWindow(c); };
+    reg.add(a);
+  }
+  {
+    AppDescriptor a;
+    a.id = "org.screwos.notepad";
+    a.name = "Notepad";
+    a.defaultSize = {560, 400};
+    a.create = [](ShellContext& c) -> QWidget* { return createNotepad(c, c.pendingArgument); };
+    reg.add(a);
+  }
+  {
+    AppDescriptor a;
+    a.id = "org.screwos.calculator";
+    a.name = "Calculator";
+    a.defaultSize = {250, 320};
+    a.minimumSize = {230, 300};
+    a.resizable = false;
+    a.singleInstance = true;
+    a.create = [](ShellContext& c) -> QWidget* { return createCalculator(c); };
+    reg.add(a);
+  }
+  {
+    AppDescriptor a;
+    a.id = "org.screwos.paint";
+    a.name = "Paint";
+    a.defaultSize = {720, 540};
+    a.create = [](ShellContext& c) -> QWidget* { return createPaint(c, c.pendingArgument); };
+    reg.add(a);
+  }
+  {
+    AppDescriptor a;
+    a.id = "org.screwos.terminal";
+    a.name = "Terminal";
+    a.defaultSize = {640, 400};
+    a.create = [](ShellContext& c) -> QWidget* { return createTerminal(c); };
     reg.add(a);
   }
 }

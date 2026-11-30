@@ -11,6 +11,10 @@
 #include "theme_manager.h"
 
 namespace screw::shell {
+class AiService;
+}
+
+namespace screw::shell {
 
 /// What built-in applications and shell widgets share. Owned by the ShellWindow.
 class ShellContext : public QObject {
@@ -22,6 +26,9 @@ class ShellContext : public QObject {
   AppRegistry& registry() { return registry_; }
   /// Lazily initialised application filesystem (only touches the disk when first needed).
   appfs::ScrewAppFS* appfs();
+  /// The shared AI service (engine, models, chats). Created on first use so desktops that never open
+  /// SCREW AI pay nothing; it outlives the AI window, so a loaded model stays loaded.
+  AiService* ai();
   const QString& appfsError() const noexcept { return appfsError_; }
   /// Optional start argument for the app being created (e.g. a folder for Finder); set by the shell.
   QString pendingArgument;
@@ -38,6 +45,7 @@ class ShellContext : public QObject {
   AppRegistry registry_;
   std::unique_ptr<appfs::ScrewAppFS> appfs_;
   QString appfsError_;
+  AiService* ai_ = nullptr;
 };
 
 }  // namespace screw::shell

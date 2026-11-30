@@ -29,5 +29,8 @@ std::optional<BatteryStatus> readBattery(const std::string& sysRoot = "/sys");
 /// Physical-looking interfaces (loopback and virtual bridges/veth/docker are skipped), sorted by name.
 std::vector<NetworkStatus> readNetworks(const std::string& sysRoot = "/sys");
 std::optional<BacklightStatus> readBacklight(const std::string& sysRoot = "/sys");
+/// Names of the ALSA sound cards the kernel reports (from <procRoot>/asound/cards); empty when there is none.
+/// This only says that audio hardware exists: SCREW has no volume control yet, so the taskbar shows it read-only.
+std::vector<std::string> readSoundCards(const std::string& procRoot = "/proc");
 
 }  // namespace screw::desktop

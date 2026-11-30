@@ -1,5 +1,8 @@
 #include "directory_model.h"
 
+#include <QApplication>
+#include <QStyle>
+
 #include <QDateTime>
 #include <QFont>
 
@@ -53,6 +56,10 @@ QVariant DirectoryModel::data(const QModelIndex& index, int role) const {
       default:
         return {};
     }
+  }
+  if (role == Qt::DecorationRole && index.column() == NameColumn) {
+    const QStyle* st = QApplication::style();
+    return st->standardIcon(e->isEnterable() ? QStyle::SP_DirIcon : QStyle::SP_FileIcon);
   }
   if (role == Qt::ToolTipRole && index.column() == NameColumn) {
     QString tip = QString::fromStdString(e->path);

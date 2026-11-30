@@ -80,3 +80,16 @@ SCREW_TEST(status_backlightPercentAndWritability) {
   put(s.root / "class/backlight/intel_backlight/max_brightness", "0\n");
   CHECK(!readBacklight(s.root.string()).has_value());  // no division by zero, no fake value
 }
+
+SCREW_TEST(status_soundCardsParsedFromProcAsound) {
+  const auto dir = std::filesystem::temp_directory_path() / ("screw-snd-" + std::to_string(::getpid()));
+  std::filesystem::create_directories(dir / "asound");
+  CHECK(screw::desktop::readSoundCards(dir.string()).empty());  // no cards file: no indicator
+  { std::ofstream(dir / "asound" / "cards") << " 0 [PCH            ]: HDA-Intel - HDA Intel PCH\n                      HDA Intel PCH at 0x1 irq 30\n 1 [Loopback       ]: Loopback - Loopback\n"; }
+  const auto cards = screw::desktop::readSoundCards(dir.string());
+  CHECK_EQ(cards.size(), static_cast<std::size_t>(2));
+  CHECK_EQ(cards[0], std::string("PCH"));
+  { std::ofstream(dir / "asound" / "cards") << "--- no soundcards ---\n"; }
+  CHECK(screw::desktop::readSoundCards(dir.string()).empty());
+  std::filesystem::remove_all(dir);
+}

@@ -1,31 +1,28 @@
 #pragma once
 
-#include <QPointer>
 #include <QStringList>
 #include <QWidget>
 
 #include <map>
-#include <set>
 
 #include "screw/desktop/window_manager.h"
 
 class QLabel;
-class QPropertyAnimation;
+class QMenu;
 class QTimer;
 
 namespace screw::shell {
 
-class AiPanel;
-class AiService;
 class AppFrame;
 class DesktopView;
-class Dock;
 class ShellContext;
-class TopBar;
+class Taskbar;
 
-/// The desktop shell: wallpaper, top bar, dock and the application windows. It connects the pure
-/// window model (desktop::WindowManager) to AppFrame widgets, keeps the dock and top bar in sync,
-/// launches built-in apps in frames and installed ScrewAppFS apps as their own processes.
+enum class PowerAction { ExitDesktop, Restart, ShutDown };
+
+/// The desktop shell: wallpaper with icons, the taskbar and the application windows. It connects the
+/// pure window model (desktop::WindowManager) to AppFrame widgets, keeps the taskbar in sync, builds
+/// the Start menu, and launches built-in apps in frames and installed ScrewAppFS apps as processes.
 class ShellWindow : public QWidget {
   Q_OBJECT
  public:
@@ -35,37 +32,38 @@ class ShellWindow : public QWidget {
   /// Installed ScrewAppFS apps are started as separate processes and return kNoWindow.
   desktop::WindowId openApp(const QString& appId, const QString& argument = {});
 
+  /// Closes a window, first asking the app (ClosableApp) whether it has unsaved work. Returns false if the app refused.
+  bool closeWindow(desktop::WindowId id);
   void relayout();
   AppFrame* frameFor(desktop::WindowId id) const;
   DesktopView* desktopView() const noexcept { return desktop_; }
-  Dock* dock() const noexcept { return dock_; }
-  TopBar* topBar() const noexcept { return top_; }
+  Taskbar* taskbar() const noexcept { return taskbar_; }
   int visibleFrameCount() const;
-  AiPanel* aiPanel() const noexcept { return aiPanel_; }
-  AiService* aiService() const noexcept { return aiService_; }
-  bool aiOpen() const noexcept { return aiOpen_; }
-  /// Opens or closes the AI side panel (animated; the work area shrinks while it is open).
-  void setAiOpen(bool open);
   QStringList notificationHistory() const { return history_; }
   void showNotification(const QString& title, const QString& body);
+
+  /// Builds the Start menu (caller owns it; it is parented to the shell).
+  QMenu* buildStartMenu();
+  void showStartMenu();
+  /// Command line for a power action ("systemctl reboot" / "poweroff"); empty for ExitDesktop.
+  static QStringList powerCommand(PowerAction action);
+  /// Asks for confirmation, then performs the action. With SCREW_POWER_DRY_RUN=1 nothing is executed.
+  void requestPower(PowerAction action);
 
  protected:
   void resizeEvent(QResizeEvent*) override;
 
  private:
   void onWindowEvent(const desktop::WindowEvent& e);
-  void rebuildDock();
-  void launchFromDock(const QString& appId, bool newWindow);
-  bool launchExternal(const QString& appId);
+  void launchExternal(const QString& appId);
   void reapExternal();
   void installShortcuts();
-  void updateAmbient();
-  QStringList effectivePinned() const;
+  void showTaskMenu(desktop::WindowId id, const QPoint& globalPos);
+  void showNotificationsMenu();
 
   ShellContext& ctx_;
   DesktopView* desktop_;
-  TopBar* top_;
-  Dock* dock_;
+  Taskbar* taskbar_;
   QLabel* toast_;
   QTimer* toastTimer_;
   QTimer* reapTimer_;
@@ -74,10 +72,6 @@ class ShellWindow : public QWidget {
   std::map<QString, int> external_;  // app id -> pid of a process we started
   QStringList history_;
   int cascade_ = 0;
-  AiService* aiService_ = nullptr;
-  AiPanel* aiPanel_ = nullptr;
-  QPointer<QPropertyAnimation> aiAnim_;
-  bool aiOpen_ = false;
 };
 
 }  // namespace screw::shell

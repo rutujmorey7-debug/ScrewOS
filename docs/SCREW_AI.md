@@ -48,3 +48,13 @@ says nothing about Gemma's quality or speed. Passing in the plain, RelWithDebInf
 Real-model verification (answer quality, speed, memory on the target i5-10210U), the GUI chat and side panel, AI tools
 (filesystem/terminal/process/window), permission modes and confirmations, the AI cursor, app builder, Windows/Linux/macOS
 compatibility layers. Prompt-injection defence will be part of the tool layer (file contents must be treated as data).
+
+
+## The SCREW AI window
+SCREW AI is a normal window (Start menu -> SCREW AI): **Chat** (model box, Load, Unload, Load GGUF..., Download when the
+catalogue lists a model, conversation list with New/Delete, white transcript with plain "You:/SCREW AI:" text, Attach file,
+Send/Stop, statistics line with tokens, tok/s and stop reason), **Task** (a real activity log; task mode itself needs the
+AI tool layer, which is not built) and **Settings** (context, threads, max tokens, temperature, system prompt).
+The service lives in the shell, so closing the window does not unload the model, and finished replies are saved by the
+service even if the window is closed. Output is filtered by `TextFilter` (strict UTF-8, control characters, special tokens)
+and old saved chats are cleaned when displayed. Verified with a tiny random-weight GGUF only; Gemma has not been run here.

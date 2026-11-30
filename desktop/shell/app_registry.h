@@ -11,6 +11,14 @@ namespace screw::shell {
 
 class ShellContext;
 
+/// Optional interface for an app's content widget: lets the app refuse to be closed (e.g. unsaved
+/// changes) and ask the user first. Return false to keep the window open.
+class ClosableApp {
+ public:
+  virtual ~ClosableApp() = default;
+  virtual bool canClose() = 0;
+};
+
 /// A built-in application the shell can open in a window.
 struct AppDescriptor {
   QString id;      ///< e.g. "org.screwos.finder".
