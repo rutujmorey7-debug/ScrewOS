@@ -21,7 +21,7 @@ animations by default.
 ## Honest limits
 - The shell runs as the current user. The Terminal warns when that is root. Wi-Fi/Bluetooth/brightness panels are read-only.
 - Backdrop blur is not implemented. Desktop icon positions are not persisted yet.
-- Not yet run on a real Wayland/labwc session; verified headless with `QT_QPA_PLATFORM=offscreen`.
+- Verified on a real Wayland session: `screw-shell --smoke` passes fullscreen under headless labwc (pixman renderer, Qt wayland plugin). Not yet tried on physical hardware or with a real GPU.
 
 ## Testing
 `shell_offscreen_smoke` (ctest, GUI build) opens the apps, drives Notepad/Calculator/Paint/Terminal, checks the Start menu
