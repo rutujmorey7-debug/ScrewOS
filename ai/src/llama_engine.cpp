@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "screw/ai/engine.h"
+#include "screw/ai/text_filter.h"
 
 namespace screw::ai {
 
@@ -21,24 +22,6 @@ void silentLog(ggml_log_level level, const char* text, void*) {
 bool abortRequested(void* data) {
   const auto* flag = static_cast<const std::atomic<bool>*>(data);
   return flag != nullptr && flag->load();
-}
-
-/// Length of the longest prefix of `s` that ends on a complete UTF-8 character.
-std::size_t completeUtf8Prefix(const std::string& s) {
-  std::size_t i = s.size();
-  std::size_t back = 0;
-  while (i > 0 && back < 4) {
-    const unsigned char c = static_cast<unsigned char>(s[i - 1]);
-    ++back;
-    --i;
-    if ((c & 0xC0) == 0x80) continue;  // continuation byte: keep looking for the lead byte
-    std::size_t need = 1;
-    if ((c & 0xE0) == 0xC0) need = 2;
-    else if ((c & 0xF0) == 0xE0) need = 3;
-    else if ((c & 0xF8) == 0xF0) need = 4;
-    return back >= need ? s.size() : i;
-  }
-  return s.size();
 }
 
 class LlamaEngine final : public InferenceEngine {
@@ -195,7 +178,7 @@ class LlamaEngine final : public InferenceEngine {
       llama_sampler_chain_add(chain, llama_sampler_init_dist(sp.seed));
     }
 
-    std::string pending;  // bytes of an incomplete UTF-8 character
+    TextFilter filter;  // validates UTF-8 and removes control/invisible characters from what is shown
     int pos = n;
     const auto start = std::chrono::steady_clock::now();
     res.stop = StopReason::MaxTokens;
@@ -210,19 +193,19 @@ class LlamaEngine final : public InferenceEngine {
         break;
       }
       llama_sampler_accept(chain, tok);
-      char piece[256];
-      const int pn = llama_token_to_piece(vocab, tok, piece, sizeof piece, 0, false);
-      if (pn > 0) {
-        pending.append(piece, static_cast<std::size_t>(pn));
-        const std::size_t ok = completeUtf8Prefix(pending);
-        if (ok > 0) {
-          const std::string out = pending.substr(0, ok);
-          pending.erase(0, ok);
-          res.text += out;
-          if (onPiece && !onPiece(out)) {
-            ++res.generatedTokens;
-            res.stop = StopReason::Cancelled;
-            break;
+      // Control tokens (<bos>, <start_of_turn>, <unused…>, …) are structure, not text: never show them.
+      if (!llama_vocab_is_control(vocab, tok)) {
+        char piece[256];
+        const int pn = llama_token_to_piece(vocab, tok, piece, sizeof piece, 0, false);
+        if (pn > 0) {
+          const std::string out = filter.feed(std::string_view(piece, static_cast<std::size_t>(pn)));
+          if (!out.empty()) {
+            res.text += out;
+            if (onPiece && !onPiece(out)) {
+              ++res.generatedTokens;
+              res.stop = StopReason::Cancelled;
+              break;
+            }
           }
         }
       }

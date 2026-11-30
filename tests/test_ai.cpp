@@ -7,6 +7,7 @@
 #include "screw/ai/conversation.h"
 #include "screw/ai/engine.h"
 #include "screw/ai/model_manager.h"
+#include "screw/ai/text_filter.h"
 #include "screw/core/sha256.h"
 #include "test_framework.h"
 
@@ -35,6 +36,31 @@ ModelSpec spec(const std::string& sha = {}) {
   return s;
 }
 }  // namespace
+
+SCREW_TEST(ai_textFilterRemovesGarbage) {
+  CHECK_EQ(cleanModelText("plain text\nnext\tline"), std::string("plain text\nnext\tline"));
+  CHECK_EQ(cleanModelText("a\x01\x10\x1b[31mb\x7f"), std::string("a[31mb"));            // control characters and ESC
+  CHECK_EQ(cleanModelText("x\r\ny"), std::string("x\ny"));                              // carriage return
+  CHECK_EQ(cleanModelText(std::string("a\0b", 3)), std::string("ab"));                    // NUL
+  CHECK_EQ(cleanModelText("ok\x8d\xff\xfe!"), std::string("ok!"));                      // stray / invalid bytes
+  CHECK_EQ(cleanModelText("\xc0\xaf"), std::string(""));                                 // overlong '/'
+  CHECK_EQ(cleanModelText("\xed\xa0\x80"), std::string(""));                            // UTF-16 surrogate
+  CHECK_EQ(cleanModelText("\xf4\x90\x80\x80"), std::string(""));                       // above U+10FFFF
+  CHECK_EQ(cleanModelText("a\xef\xbf\xbd" "b"), std::string("ab"));                        // U+FFFD
+  CHECK_EQ(cleanModelText("a\xe2\x80\xae" "b"), std::string("ab"));                        // right-to-left override
+  CHECK_EQ(cleanModelText("a\xe2\x80\x8b" "b"), std::string("ab"));                        // zero width space
+  CHECK_EQ(cleanModelText("caf\xc3\xa9 \xe2\x9c\x93 \xf0\x9f\x99\x82"), std::string("caf\xc3\xa9 \xe2\x9c\x93 \xf0\x9f\x99\x82"));  // real text survives
+  // A character split across pieces is reassembled; an unfinished one at the very end is dropped.
+  TextFilter f;
+  std::string out = f.feed("caf\xc3");
+  CHECK_EQ(out, std::string("caf"));
+  out += f.feed("\xa9!");
+  CHECK_EQ(out, std::string("caf\xc3\xa9!"));
+  CHECK_EQ(f.feed("\xe2\x9c"), std::string(""));
+  f.finish();
+  CHECK_EQ(f.feed("z"), std::string("z"));
+  CHECK(f.removed() > 0);
+}
 
 SCREW_TEST(ai_catalogParsing) {
   std::vector<ModelSpec> out;
@@ -132,6 +158,7 @@ SCREW_TEST(ai_engineLoadGenerateCancel) {
   const GenerationResult r = engine->generate(prompt, sp, [&](std::string_view p) { streamed.append(p); return true; }, nullptr);
   CHECK(r.status.isOk());
   CHECK_EQ(r.text, streamed);  // what was streamed is exactly what was returned
+  CHECK_EQ(cleanModelText(r.text), r.text);  // and it is already clean: valid UTF-8, no control characters
   CHECK(r.generatedTokens > 0 && r.generatedTokens <= 30);
 
   // Same seed, same output.

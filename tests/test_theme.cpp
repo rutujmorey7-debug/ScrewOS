@@ -46,12 +46,12 @@ SCREW_TEST(theme_invalidValuesAreClampedOrRejectedWithWarnings) {
   CHECK(c.set("theme.font_family", "Evil\"; } * { display:none").isOk());
   std::string warnings;
   const Theme t = themeFromConfig(c, &warnings);
-  CHECK_EQ(t.accent, std::string("#FF6A38"));
+  CHECK_EQ(t.accent, Theme{}.accent);
   CHECK_EQ(t.windowRadius, 28);
   CHECK_EQ(t.dockSize, 52);
   CHECK(t.windowOpacity >= 0.5);
   CHECK(t.dockPosition == DockPosition::Bottom);
-  CHECK_EQ(t.wallpaper, std::string("gradient:ember"));
+  CHECK_EQ(t.wallpaper, Theme{}.wallpaper);
   CHECK(t.fontFamily.empty());  // would have broken out of the style sheet
   for (const char* key : {"theme.accent", "theme.window_radius", "theme.dock_size", "theme.window_opacity", "theme.dock_position",
                           "theme.wallpaper", "theme.font_family"}) {
@@ -71,15 +71,35 @@ SCREW_TEST(theme_reducedGraphicsTurnsOffBlurAndTranslucency) {
   CHECK(e.style == SurfaceStyle::Solid);
   CHECK(!e.topBarTranslucent);
   CHECK_EQ(t.blurRadius, 40);  // the user's setting itself is untouched
-  CHECK(buildStyleSheet(t).find("rgba(20, 25, 28, 0.70)") == std::string::npos);  // no translucent surface colour
-  Theme glass;
-  glass.windowOpacity = 0.7;
-  CHECK(buildStyleSheet(glass).find("rgba(20, 25, 28, 0.70)") != std::string::npos);
+  CHECK(buildStyleSheet(t).find("rgba(") == std::string::npos);  // the classic style sheet never uses translucent colours
+}
+
+SCREW_TEST(theme_classicDefaultsAreWin32Style) {
+  const Theme d;
+  CHECK(d.mode == ThemeMode::Light);
+  CHECK_EQ(d.windowRadius, 0);
+  CHECK_EQ(d.blurRadius, 0);
+  CHECK(d.windowOpacity == 1.0);
+  CHECK_EQ(d.fontFamily, std::string("Tahoma"));
+  CHECK_EQ(d.fontSize, 9);
+  CHECK_EQ(resolvePalette(d).background, std::string("#D4D0C8"));  // classic grey face
+  CHECK_EQ(resolvePalette(d).surface, std::string("#FFFFFF"));     // white content
+  const std::string css = buildStyleSheet(d);
+  CHECK(css.find("2px outset") != std::string::npos);  // bevelled buttons
+  CHECK(css.find("2px inset") != std::string::npos);   // sunken text boxes
+  CHECK(css.find("Tahoma") != std::string::npos);
+  Theme flat = d;
+  flat.style = SurfaceStyle::Minimal;
+  CHECK(buildStyleSheet(flat).find("outset") == std::string::npos);
 }
 
 SCREW_TEST(theme_presetsAreValidAndDistinct) {
   Theme dark, light, minimal;
   CHECK(themePreset("midnight", dark));
+  Theme classic, xp;
+  CHECK(themePreset("classic", classic));
+  CHECK(themePreset("xp", xp));
+  CHECK(xp.accent != classic.accent);
   CHECK(themePreset("daylight", light));
   CHECK(themePreset("minimal", minimal));
   Theme x;
@@ -88,8 +108,8 @@ SCREW_TEST(theme_presetsAreValidAndDistinct) {
   CHECK(!themePreset("nope", x));
   CHECK(light.mode == ThemeMode::Light);
   CHECK(minimal.style == SurfaceStyle::Minimal);
-  CHECK(resolvePalette(light).background == "#F0EEE7");
-  CHECK(resolvePalette(dark).background == "#080A0B");
+  CHECK(resolvePalette(light).background == "#D4D0C8");
+  CHECK(resolvePalette(dark).background == "#3A3A3A");
   screw::core::Config c;
   CHECK(saveTheme(x, c).isOk());
   std::string w;
