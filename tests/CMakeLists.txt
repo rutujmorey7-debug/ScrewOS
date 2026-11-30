@@ -12,6 +12,7 @@ endfunction()
 
 screw_add_unit_test(test_logger)
 screw_add_unit_test(test_ai)
+screw_add_unit_test(test_ai_tools)
 screw_add_unit_test(test_calculator)
 target_compile_definitions(test_ai PRIVATE SCREW_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 screw_add_unit_test(test_config)
