@@ -106,16 +106,17 @@ bool ToolHost::setMode(PermissionMode m, std::string* error) {
 std::vector<ToolInfo> ToolHost::tools() const { return catalogue(); }
 
 void ToolHost::audit(const ToolCall& call, const std::string& result, const std::string& detail) {
-  if (audit_ == nullptr) return;
+  if (audit_ == nullptr && !sink_) return;
   core::AuditEntry e;
   e.uid = static_cast<std::uint32_t>(getuid());
-  e.user = "screw-ai";
+  e.user = "screw-ai";  // the AI acting for uid below
   e.action = "ai:" + call.tool;
   auto it = call.args.find("path");
   e.target = it != call.args.end() ? it->second : (call.argv.empty() ? "" : call.argv[0]);
   e.result = result;
   e.detail = std::string("mode=") + toString(mode_) + (tainted_ ? " tainted" : "") + (detail.empty() ? "" : "; " + detail);
-  (void)audit_->append(e);  // a failing log must not stop the safe, already-decided action; the error is visible in the tool text
+  if (sink_) sink_(e);
+  else (void)audit_->append(e);  // a failing log must not stop the safe, already-decided action; the error is visible in the tool text
 }
 
 ToolHost::Decision ToolHost::decide(const ToolCall& call, const std::string& p) const {
@@ -198,6 +199,7 @@ ToolResult ToolHost::execute(const ToolCall& call) {
       audit(call, "denied", "not confirmed: " + d.why);
       return r;
     }
+    audit(call, "confirmed", "the user approved: " + d.why);
   }
   r = run(call, resolved);
   audit(call, r.ok ? "ok" : "failed", r.ok ? d.why : r.text);

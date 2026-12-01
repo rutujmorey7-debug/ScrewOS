@@ -13,6 +13,8 @@ endfunction()
 screw_add_unit_test(test_logger)
 screw_add_unit_test(test_ai)
 screw_add_unit_test(test_ai_tools)
+screw_add_unit_test(test_ai_agent)
+screw_add_unit_test(test_aid)
 screw_add_unit_test(test_calculator)
 target_compile_definitions(test_ai PRIVATE SCREW_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 screw_add_unit_test(test_config)
@@ -81,4 +83,14 @@ if(TARGET screw-shell)
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;HOME=${CMAKE_CURRENT_BINARY_DIR}"
     PASS_REGULAR_EXPRESSION "SMOKE OK"
     TIMEOUT 60)
+endif()
+
+add_executable(aid_sandbox_probe aid_sandbox_probe.cpp)
+target_link_libraries(aid_sandbox_probe PRIVATE screw::ai)
+screw_target_warnings(aid_sandbox_probe)
+
+if(TARGET screw-aid AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/data/tiny-random.gguf" AND SCREW_LLAMA_DIR AND EXISTS "${SCREW_LLAMA_DIR}/build/src/libllama.a")
+  add_test(NAME aid_service_smoke COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/aid_service_smoke.sh $<TARGET_FILE:screw-aid> $<TARGET_FILE:screw-ai>
+           ${CMAKE_CURRENT_SOURCE_DIR}/data/tiny-random.gguf $<TARGET_FILE:aid_sandbox_probe>)
+  set_tests_properties(aid_service_smoke PROPERTIES PASS_REGULAR_EXPRESSION "AID SERVICE SMOKE OK|SKIP" TIMEOUT 120)
 endif()

@@ -32,3 +32,10 @@ Each will get a written integration test plan in `docs/` when its phase starts.
 **Application filesystem (ScrewAppFS)** — done and unit/crash-tested: `program-files/`, `packaging/`, `screw-appfs` CLI, Explorer protection hook. See `docs/SCREW_APPFS.md`. Not done: kernel sandboxing, permission enforcement beyond `storage`, package signing, GUI App Store.
 
 **SCREW AI (offline inference)** - engine, model manager, conversations and tests done (`docs/SCREW_AI.md`); verified only with a random-weight test model. Gemma 3 270M itself not downloaded/tested (Hugging Face unreachable from the build environment). Not started: AI side panel, AI tools and permission modes, AI cursor, app builder, compatibility layers.
+
+
+## Phase 5 - System AI daemon (screw-aid)
+Done and tested: ToolHost (permission modes), strict tool-call parser + agent loop, sandboxed per-user executor, Unix-socket
+IPC with SO_PEERCRED authorization and trusted confirmations, `screw-aid` daemon, systemd unit/sysusers, `screw-ai status|ask|probe-toolcalls`.
+Open: run Gemma 3 270M and measure tool-call reliability, grammar-constrained decoding, desktop window and AI cursor as
+daemon clients, conversation resume, per-user helper instead of CAP_SETUID, booting the unit under real systemd. See docs/SCREW_AID.md.

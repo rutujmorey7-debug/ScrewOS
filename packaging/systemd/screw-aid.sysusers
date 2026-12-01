@@ -1,0 +1,4 @@
+# Dedicated unprivileged account and the group whose members may talk to the AI service.
+g screw-ai - -
+u screw-aid - "SCREW AI service" /var/lib/screw-ai /usr/sbin/nologin
+m screw-aid screw-ai

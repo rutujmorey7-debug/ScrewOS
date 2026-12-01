@@ -1,0 +1,51 @@
+[Unit]
+Description=SCREW OS system AI service (screw-aid)
+Documentation=file:///usr/share/doc/screw-os/SCREW_AID.md
+After=local-fs.target
+ConditionPathExists=/etc/screw/aid.conf
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=screw-aid
+Group=screw-ai
+ExecStart=/usr/sbin/screw-aid --config /etc/screw/aid.conf
+Restart=on-failure
+RestartSec=2
+# /run/screw-ai (socket), /var/lib/screw-ai (conversations), /var/log/screw-ai (audit log) are created with the right owner.
+RuntimeDirectory=screw-ai
+RuntimeDirectoryMode=0750
+StateDirectory=screw-ai
+StateDirectoryMode=0750
+LogsDirectory=screw-ai
+LogsDirectoryMode=0750
+
+# The service is NOT root. It keeps exactly two capabilities, only so that a tool call can switch to the account of the
+# user who asked (the tool process then drops every capability). It can never become uid 0: the code refuses it.
+AmbientCapabilities=CAP_SETUID CAP_SETGID
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID
+NoNewPrivileges=yes
+
+# Sandboxing of the service itself. The tool processes inherit it, so they cannot touch /boot or kernel settings.
+ProtectSystem=strict
+ReadWritePaths=/run/screw-ai /var/lib/screw-ai /var/log/screw-ai
+ReadWritePaths=/home /tmp /var/tmp
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=no
+SystemCallArchitectures=native
+UMask=0077
+# Resource ceilings for the whole service (model + tools).
+MemoryMax=3G
+TasksMax=512
+
+[Install]
+WantedBy=multi-user.target

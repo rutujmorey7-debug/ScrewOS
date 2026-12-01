@@ -64,6 +64,10 @@ class ToolHost {
   bool setMode(PermissionMode m, std::string* error = nullptr);
   void setConfirmer(Confirmer c) { confirm_ = std::move(c); }
   bool tainted() const noexcept { return tainted_; }
+  void setTainted(bool t) noexcept { tainted_ = t; }
+  /// Receives every audit entry instead of the audit log passed to the constructor (used when the tool runs in a
+  /// sandboxed child that must not write the log itself).
+  void setAuditSink(std::function<void(const core::AuditEntry&)> sink) { sink_ = std::move(sink); }
   void resetSession() { tainted_ = false; }
 
   std::vector<ToolInfo> tools() const;
@@ -86,6 +90,7 @@ class ToolHost {
   core::AuditLog* audit_;
   std::string home_;
   Confirmer confirm_;
+  std::function<void(const core::AuditEntry&)> sink_;
   bool tainted_ = false;
 };
 

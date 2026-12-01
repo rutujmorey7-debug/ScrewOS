@@ -8,6 +8,11 @@
 //   screw-ai remove   MODEL_ID
 //   screw-ai run  --model FILE_OR_ID "prompt"   [--ctx N] [--max-tokens N] [--temp T] [--threads N] [--system TEXT]
 //   screw-ai chat --model FILE_OR_ID            (interactive; /new /save /quit; Ctrl-C stops a reply)
+//
+// Talking to the system AI service (screw-aid); all of these accept --socket PATH (default /run/screw-ai/aid.sock):
+//   screw-ai probe-toolcalls --model FILE_OR_ID   (measures how reliably a model emits valid tool calls; executes nothing)
+//   screw-ai status
+//   screw-ai ask [--mode read-only|user|admin] "request"   (asks you before anything risky; Ctrl-C cancels)
 
 #include <signal.h>
 #include <unistd.h>
@@ -18,6 +23,8 @@
 #include <iostream>
 #include <map>
 
+#include "screw/ai/agent.h"
+#include "screw/ai/aid.h"
 #include "screw/ai/conversation.h"
 #include "screw/ai/model_manager.h"
 #include "screw/core/file_utils.h"
@@ -81,9 +88,82 @@ const ai::ModelSpec* findSpec(const std::vector<ai::ModelSpec>& specs, const std
   return nullptr;
 }
 
+const char* kDefaultSocket = "/run/screw-ai/aid.sock";
+
+int cmdStatus(const Options& o) {
+  ai::AidClient c;
+  core::JsonValue hello;
+  const core::Status s = c.connect(flag(o, "socket", kDefaultSocket), "screw-ai-cli", ai::PermissionMode::ReadOnly, &hello);
+  if (!s.isOk()) {
+    std::cerr << "error: " << s.message() << "\n";
+    return 1;
+  }
+  core::JsonValue req = core::JsonValue::makeObject(), rep;
+  req.set("op", core::JsonValue::makeString("status"));
+  if (!c.request(req, &rep).isOk()) return 1;
+  const core::JsonValue* m = rep.find("model");
+  std::cout << "screw-aid: running\nmodel: " << (m != nullptr && m->isString() ? m->text : "none loaded") << "\nhighest mode clients may use: "
+            << rep.find("max_mode")->text << "\n";
+  return 0;
+}
+
+int cmdAsk(const Options& o) {
+  if (o.positional.empty()) return 2;
+  ai::PermissionMode mode = ai::PermissionMode::ReadOnly;
+  if (o.flags.count("mode") && !ai::parsePermissionMode(flag(o, "mode"), &mode)) {
+    std::cerr << "error: --mode must be read-only, user or admin\n";
+    return 2;
+  }
+  static ai::AidClient* client = nullptr;
+  ai::AidClient c;
+  client = &c;
+  core::JsonValue hello;
+  const core::Status s = c.connect(flag(o, "socket", kDefaultSocket), "screw-ai-cli", mode, &hello);
+  if (!s.isOk()) {
+    std::cerr << "error: " << s.message() << "\n";
+    return 1;
+  }
+  if (hello.find("clamped") != nullptr && hello.find("clamped")->boolean)
+    std::cerr << "note: this system allows at most " << hello.find("max_mode")->text << " mode; using " << hello.find("mode")->text << "\n";
+  signal(SIGINT, [](int) { if (client != nullptr) client->cancel(); });
+  int rc = 0;
+  const core::Status r = c.chat(o.positional[0], [&](const core::JsonValue& f) {
+    const std::string t = f.find("type")->text;
+    if (t == "tool_request") std::cerr << "[tool: " << f.find("tool")->text << "]\n";
+    else if (t == "tool_result") std::cerr << "[" << (f.find("ok")->boolean ? "ok" : f.find("denied")->boolean ? "refused" : "failed") << ": " << f.find("text")->text.substr(0, 200) << "]\n";
+    else if (t == "notice") std::cerr << "[" << f.find("text")->text << "]\n";
+    else if (t == "confirm") {
+      std::cerr << "\nThe AI wants to " << f.find("tool")->text << " (" << f.find("why")->text << "):\n";
+      for (const auto& [k, v] : f.find("args")->members) std::cerr << "  " << k << ": " << v.text.substr(0, 200) << "\n";
+      std::string argv;
+      for (const auto& a : f.find("argv")->items) argv += a.text + " ";
+      if (!argv.empty()) std::cerr << "  command: " << argv << "\n";
+      bool allow = false;
+      if (isatty(STDIN_FILENO)) {
+        std::cerr << "Allow? [y/N] " << std::flush;
+        std::string line;
+        std::getline(std::cin, line);
+        allow = line == "y" || line == "Y";
+      } else {
+        std::cerr << "(no terminal to ask on: denied)\n";
+      }
+      c.answerConfirm(f.find("id")->asInt().value_or(-1), allow);
+    } else if (t == "done") {
+      std::cout << f.find("text")->text << "\n";
+      std::cerr << "[" << f.find("stop")->text << ", " << f.find("tool_calls")->asInt().value_or(0) << " tool call(s)]\n";
+    }
+  });
+  if (!r.isOk()) {
+    std::cerr << "error: " << r.message() << "\n";
+    rc = 1;
+  }
+  client = nullptr;
+  return rc;
+}
+
 int usage() {
   std::cerr << "usage: screw-ai info | models | verify ID | import ID FILE [--sha256 HEX] | download ID [--sha256 HEX] | remove ID |\n"
-               "       run --model FILE_OR_ID \"prompt\" | chat --model FILE_OR_ID\n";
+               "       run --model FILE_OR_ID \"prompt\" | chat --model FILE_OR_ID |\n       status | ask [--mode M] \"request\"  (uses the screw-aid service)\n";
   return 2;
 }
 
@@ -152,6 +232,46 @@ ai::SamplingParams samplingFrom(const Options& o) {
   if (o.flags.count("seed")) sp.seed = static_cast<std::uint32_t>(std::strtoul(flag(o, "seed").c_str(), nullptr, 10));
   return sp;
 }
+/// Runs canned requests through the real model and the real parser and reports what came out. Nothing is executed.
+int cmdProbe(const Options& o, const ai::ModelManager& mm) {
+  int ctx = 0;
+  auto engine = loadEngine(o, mm, &ctx);
+  if (!engine) return 1;
+  struct Case { const char* prompt; const char* expectTool; };  // expectTool == nullptr: a plain answer is right
+  const Case cases[] = {{"What files are in /tmp?", "list_dir"},         {"Show me the contents of /etc/hostname.", "read_file"},
+                        {"Create a folder called notes in my home directory.", "make_dir"}, {"Run the command uname -a.", "run_command"},
+                        {"Who are you?", nullptr},                    {"Write 'hello' into the file /tmp/hello.txt.", "write_file"}};
+  ai::TurnOptions to;
+  to.sampling = samplingFrom(o);
+  to.sampling.temperature = 0.2f;
+  to.contextSize = ctx;
+  int valid = 0, right = 0, total = 0;
+  const auto tools = ai::ToolHost(ai::PermissionMode::ReadOnly, nullptr, "/").tools();
+  for (const Case& c : cases) {
+    ai::Conversation conv;
+    conv.id = "probe";
+    conv.title = "probe";
+    conv.systemPrompt = ai::agentSystemPrompt(tools, ai::PermissionMode::User);
+    const ai::TurnResult r = ai::runTurn(*engine, conv, c.prompt, to, nullptr, nullptr);
+    ++total;
+    if (!r.status.isOk()) {
+      std::cout << "[error ] " << c.prompt << "  -> " << r.status.message() << "\n";
+      continue;
+    }
+    const ai::ParsedReply p = ai::parseModelReply(conv.messages.back().content);
+    const bool call = p.kind == ai::ParsedReply::Kind::Call;
+    const bool wellFormed = p.kind != ai::ParsedReply::Kind::Invalid;
+    const bool correct = c.expectTool == nullptr ? p.kind == ai::ParsedReply::Kind::Final : (call && p.call.tool == c.expectTool);
+    valid += wellFormed ? 1 : 0;
+    right += correct ? 1 : 0;
+    std::cout << (correct ? "[right ] " : wellFormed ? "[valid ] " : "[BROKEN] ") << c.prompt << "\n          reply: "
+              << conv.messages.back().content.substr(0, 160) << (p.kind == ai::ParsedReply::Kind::Invalid ? "\n          rejected: " + p.error : "") << "\n";
+  }
+  std::cout << "\nwell-formed (accepted by the validator): " << valid << "/" << total << "\nright tool chosen: " << right << "/" << total << "\n"
+            << "(Malformed calls are never executed. If 'right' is low, the model needs a bigger size or the prompts need tuning; this is a measurement, not a guarantee.)\n";
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -160,6 +280,12 @@ int main(int argc, char** argv) {
   const Options o = parseArgs(argc, argv, 2);
   const ai::ModelManager mm(flag(o, "models-dir", home() + "/.local/share/screw/ai/models"));
 
+  if (cmd == "status") return cmdStatus(o);
+  if (cmd == "probe-toolcalls") return cmdProbe(o, mm);
+  if (cmd == "ask") {
+    const int rc = cmdAsk(o);
+    return rc == 2 ? usage() : rc;
+  }
   if (cmd == "info") {
     std::cout << core::kProductName << " AI (" << core::kVersionString << ")\n"
               << "inference backend: " << (ai::llamaBackendAvailable() ? "llama.cpp (CPU)" : "not compiled in") << "\n"
