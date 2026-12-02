@@ -17,6 +17,8 @@ class AiService;
 namespace screw::shell {
 
 /// What built-in applications and shell widgets share. Owned by the ShellWindow.
+class DesktopControl;
+
 class ShellContext : public QObject {
   Q_OBJECT
  public:
@@ -32,6 +34,9 @@ class ShellContext : public QObject {
   const QString& appfsError() const noexcept { return appfsError_; }
   /// Optional start argument for the app being created (e.g. a folder for Finder); set by the shell.
   QString pendingArgument;
+  /// The controlled interface the AI may use on this desktop (owned by the ShellWindow; null in tests without one).
+  DesktopControl* aiControl() const noexcept { return aiControl_; }
+  void setAiControl(DesktopControl* c) noexcept { aiControl_ = c; }
 
  signals:
   /// Asks the shell to open an application (by registry id); optional start argument (e.g. a folder).
@@ -46,6 +51,7 @@ class ShellContext : public QObject {
   std::unique_ptr<appfs::ScrewAppFS> appfs_;
   QString appfsError_;
   AiService* ai_ = nullptr;
+  DesktopControl* aiControl_ = nullptr;
 };
 
 }  // namespace screw::shell

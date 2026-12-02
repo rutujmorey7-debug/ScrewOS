@@ -593,16 +593,22 @@ SCREW_TEST(aid_sessionsNewClearHistoryViewDelete_andStorageIsPrivate) {
   const JsonValue v = simple(c, "view_session", "id", firstId);
   CHECK_EQ(v.find("type")->text, std::string("session_view"));
   CHECK_EQ(v.find("messages")->items.size(), std::size_t(2));
-  CHECK_EQ(simple(c, "view_session", "id", "../../etc/passwd").find("type")->text, std::string("error"));
-  CHECK_EQ(simple(c, "delete_session", "id", "nope").find("type")->text, std::string("error"));
+  const JsonValue badView = simple(c, "view_session", "id", "../../etc/passwd");
+  CHECK_EQ(badView.find("type")->text, std::string("error"));
+  const JsonValue badDel = simple(c, "delete_session", "id", "nope");
+  CHECK_EQ(badDel.find("type")->text, std::string("error"));
   // Delete an old one; the open one cannot be deleted that way; clear removes the open one.
-  CHECK_EQ(simple(c, "delete_session", "id", firstId).find("type")->text, std::string("session"));
+  const JsonValue delOld = simple(c, "delete_session", "id", firstId);
+  CHECK_EQ(delOld.find("type")->text, std::string("session"));
   h = simple(c, "history");
   CHECK_EQ(h.find("sessions")->items.size(), std::size_t(1));
   const std::string openId = h.find("current")->text;
-  CHECK_EQ(simple(c, "delete_session", "id", openId).find("type")->text, std::string("error"));
-  CHECK_EQ(simple(c, "clear").find("type")->text, std::string("session"));
-  CHECK_EQ(simple(c, "history").find("sessions")->items.size(), std::size_t(0));
+  const JsonValue delOpen = simple(c, "delete_session", "id", openId);
+  CHECK_EQ(delOpen.find("type")->text, std::string("error"));
+  const JsonValue clr = simple(c, "clear");
+  CHECK_EQ(clr.find("type")->text, std::string("session"));
+  const JsonValue hist2 = simple(c, "history");
+  CHECK_EQ(hist2.find("sessions")->items.size(), std::size_t(0));
 }
 
 SCREW_TEST(aid_oneUserCannotSeeAnotherUsersConversations) {

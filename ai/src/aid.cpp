@@ -637,6 +637,11 @@ void AidClient::close() {
   }
 }
 
+void AidClient::abort() noexcept {
+  const int f = fd_;
+  if (f >= 0) ::shutdown(f, SHUT_RDWR);
+}
+
 Status AidClient::sendFrame(const JsonValue& v) {
   std::lock_guard<std::mutex> g(sendMutex_);
   if (fd_ < 0 || !sendLine(fd_, v)) return Status::failure("connection to the AI service lost");

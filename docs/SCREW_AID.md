@@ -77,3 +77,5 @@ No network for the service (`RestrictAddressFamilies=AF_UNIX`).
 - Conversations are saved per user under `/var/lib/screw-ai/chats/<uid>/` but there is no resume yet. The desktop AI window and the AI
   cursor are not yet clients; the client library they will use exists and is tested through `screw-ai`.
 - The audit log is not tamper-proof against root.
+
+Desktop integration: see [SCREW_DESKTOP_AI.md](SCREW_DESKTOP_AI.md).

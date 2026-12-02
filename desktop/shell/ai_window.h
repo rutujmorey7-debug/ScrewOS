@@ -51,6 +51,7 @@ class AiWindow : public QWidget, public ClosableApp {
   void buildUi();
   QWidget* buildChatTab();
   QWidget* buildTaskTab();
+  class AgentPanel* agent_ = nullptr;
   QWidget* buildSettingsTab();
   void refreshModels();
   void refreshConversations(const QString& select = {});

@@ -39,3 +39,7 @@ Done and tested: ToolHost (permission modes), strict tool-call parser + agent lo
 IPC with SO_PEERCRED authorization and trusted confirmations, `screw-aid` daemon, systemd unit/sysusers, `screw-ai status|ask|probe-toolcalls`.
 Open: run Gemma 3 270M and measure tool-call reliability, grammar-constrained decoding, desktop window and AI cursor as
 daemon clients, conversation resume, per-user helper instead of CAP_SETUID, booting the unit under real systemd. See docs/SCREW_AID.md.
+
+## Phase 6 - Desktop AI integration
+
+Done (see docs/SCREW_DESKTOP_AI.md): panel as screw-aid client, permission dialog, AI cursor with pause/stop, controlled desktop actions, session management. Not done: real-model validation, conversation resume, wider app control.

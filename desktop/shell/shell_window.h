@@ -13,7 +13,11 @@ class QTimer;
 
 namespace screw::shell {
 
+class AiControlBar;
+class AiCursor;
 class AppFrame;
+class DesktopControl;
+class ShellDesktopHost;
 class DesktopView;
 class ShellContext;
 class Taskbar;
@@ -38,6 +42,9 @@ class ShellWindow : public QWidget {
   AppFrame* frameFor(desktop::WindowId id) const;
   DesktopView* desktopView() const noexcept { return desktop_; }
   Taskbar* taskbar() const noexcept { return taskbar_; }
+  DesktopControl* aiControl() const noexcept { return aiControl_; }
+  AiCursor* aiCursor() const noexcept { return aiCursor_; }
+  AiControlBar* aiControlBar() const noexcept { return aiBar_; }
   int visibleFrameCount() const;
   QStringList notificationHistory() const { return history_; }
   void showNotification(const QString& title, const QString& body);
@@ -62,6 +69,10 @@ class ShellWindow : public QWidget {
   void showNotificationsMenu();
 
   ShellContext& ctx_;
+  ShellDesktopHost* aiHost_ = nullptr;
+  DesktopControl* aiControl_ = nullptr;
+  AiCursor* aiCursor_ = nullptr;
+  AiControlBar* aiBar_ = nullptr;
   DesktopView* desktop_;
   Taskbar* taskbar_;
   QLabel* toast_;

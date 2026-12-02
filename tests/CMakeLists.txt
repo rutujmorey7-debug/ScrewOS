@@ -76,6 +76,12 @@ if(TARGET screw-control-center)
 endif()
 
 if(TARGET screw-shell)
+  add_executable(test_desktop_ai test_desktop_ai.cpp)
+  target_include_directories(test_desktop_ai PRIVATE ${CMAKE_SOURCE_DIR}/desktop/shell)
+  target_link_libraries(test_desktop_ai PRIVATE screw_shell_aidesk screw::ai screw::core Qt6::Widgets screw_test_support)
+  screw_target_warnings(test_desktop_ai)
+  add_test(NAME test_desktop_ai COMMAND test_desktop_ai)
+  set_tests_properties(test_desktop_ai PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 180)
   # Opens three apps in an offscreen shell and checks that they are really visible.
   add_test(NAME shell_offscreen_smoke
     COMMAND screw-shell --windowed 1280x800 --smoke --config ${CMAKE_CURRENT_BINARY_DIR}/shell_smoke.conf)

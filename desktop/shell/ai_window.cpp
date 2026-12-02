@@ -1,5 +1,7 @@
 #include "ai_window.h"
 
+#include "agent_panel.h"
+
 #include <QApplication>
 #include <QClipboard>
 #include <QComboBox>
@@ -226,19 +228,8 @@ QWidget* AiWindow::buildChatTab() {
 }
 
 QWidget* AiWindow::buildTaskTab() {
-  auto* page = new QWidget;
-  auto* v = new QVBoxLayout(page);
-  v->setContentsMargins(6, 6, 6, 6);
-  auto* note = new QLabel(
-      "Task mode (the AI operating files, windows and the terminal for you) needs the AI tool layer and its permission system, "
-      "which are not built yet. Right now SCREW AI can only chat. Below is what the AI machinery has really done in this session.",
-      page);
-  note->setWordWrap(true);
-  v->addWidget(note);
-  v->addWidget(new QLabel("Activity:", page));
-  activity_ = new QListWidget(page);
-  v->addWidget(activity_, 1);
-  return page;
+  agent_ = new AgentPanel(ctx_.aiControl());
+  return agent_;
 }
 
 QWidget* AiWindow::buildSettingsTab() {
@@ -504,6 +495,7 @@ QString AiWindow::attachFile(const QString& path) {
 }
 
 void AiWindow::addActivity(const QString& line) {
+  if (activity_ == nullptr) return;  // the Task tab is now the service-backed agent panel
   activity_->addItem(QDateTime::currentDateTime().toString("HH:mm:ss") + "  " + line);
   while (activity_->count() > 200) delete activity_->takeItem(0);
   activity_->scrollToBottom();

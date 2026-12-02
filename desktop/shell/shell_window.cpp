@@ -1,5 +1,8 @@
 #include "shell_window.h"
 
+#include "ai_cursor.h"
+#include "desktop_control.h"
+
 #include <signal.h>
 #include <sys/wait.h>
 
@@ -26,6 +29,40 @@ using desktop::WindowEvent;
 using desktop::WindowId;
 using desktop::WindowState;
 
+/// The shell's side of DesktopControl: translates between the window model and the plain ids the AI sees.
+class ShellDesktopHost : public DesktopHost {
+ public:
+  ShellDesktopHost(ShellWindow& sw, ShellContext& ctx) : sw_(sw), ctx_(ctx) {}
+  std::vector<DeskApp> apps() const override {
+    std::vector<DeskApp> v;
+    for (const auto& a : ctx_.registry().all()) v.push_back({a.id, a.name});
+    return v;
+  }
+  std::vector<DeskWindow> windows() const override {
+    std::vector<DeskWindow> v;
+    for (const WindowId id : ctx_.windows().all())
+      if (const desktop::Window* w = ctx_.windows().find(id))
+        v.push_back({static_cast<quint32>(w->id), QString::fromStdString(w->appId), QString::fromStdString(w->title), QString::fromLatin1(desktop::toString(w->state))});
+    return v;
+  }
+  quint32 openApp(const QString& appId, const QString& arg) override { return static_cast<quint32>(sw_.openApp(appId, arg)); }
+  bool focusWindow(quint32 id) override {
+    if (ctx_.windows().find(id) == nullptr) return false;
+    ctx_.windows().focus(id);
+    return true;
+  }
+  bool closeWindow(quint32 id) override { return ctx_.windows().find(id) != nullptr && sw_.closeWindow(id); }
+  QWidget* contentOf(quint32 id) override {
+    AppFrame* f = sw_.frameFor(id);
+    return f != nullptr ? f->content() : nullptr;
+  }
+
+ private:
+  ShellWindow& sw_;
+  ShellContext& ctx_;
+};
+
+
 ShellWindow::ShellWindow(ShellContext& context, QWidget* parent) : QWidget(parent), ctx_(context) {
   setObjectName("shellWindow");
   desktop_ = new DesktopView(ctx_, this);
@@ -43,6 +80,24 @@ ShellWindow::ShellWindow(ShellContext& context, QWidget* parent) : QWidget(paren
   connect(reapTimer_, &QTimer::timeout, this, [this] { reapExternal(); });
   reapTimer_->start(1500);
 
+  aiHost_ = new ShellDesktopHost(*this, ctx_);
+  aiControl_ = new DesktopControl(*aiHost_, this);
+  aiCursor_ = new AiCursor(this);
+  aiBar_ = new AiControlBar(this);
+  aiControl_->setCursor(aiCursor_);
+  aiBar_->hide();
+  ctx_.setAiControl(aiControl_);
+  connect(aiControl_, &DesktopControl::stateChanged, this, [this](DesktopControl::State st) {
+    const bool on = st == DesktopControl::State::Running || st == DesktopControl::State::Paused;
+    aiBar_->setVisible(on);
+    aiBar_->setRunning(on, st == DesktopControl::State::Paused);
+    relayout();
+  });
+  connect(aiBar_, &AiControlBar::pauseToggled, this, [this] {
+    if (aiControl_->state() == DesktopControl::State::Paused) aiControl_->resume();
+    else aiControl_->pause();
+  });
+  connect(aiBar_, &AiControlBar::stopRequested, aiControl_, &DesktopControl::stop);
   ctx_.windows().setListener([this](const WindowEvent& e) { onWindowEvent(e); });
   connect(&ctx_, &ShellContext::openRequested, this, [this](const QString& id, const QString& arg) { openApp(id, arg); });
   connect(&ctx_, &ShellContext::notify, this, [this](const QString& t, const QString& b) { showNotification(t, b); });
@@ -76,6 +131,12 @@ void ShellWindow::relayout() {
   ctx_.windows().setScreen({0, 0, full.width(), full.height()}, {0, 0, full.width(), full.height() - barH});
   for (auto& [id, frame] : frames_) frame->syncFromModel();
   taskbar_->raise();
+  if (aiBar_ != nullptr) {
+    aiBar_->setGeometry(0, full.height() - barH - aiBar_->sizeHint().height(), full.width(), aiBar_->sizeHint().height());
+    aiBar_->raise();
+    aiCursor_->fitToParent();
+    aiCursor_->raise();
+  }
   toast_->move(full.width() - toast_->width() - 8, full.height() - barH - toast_->height() - 8);
 }
 
@@ -363,6 +424,8 @@ void ShellWindow::installShortcuts() {
     connect(sc, &QShortcut::activated, this, std::move(fn));
   };
   auto& wm = ctx_.windows();
+  // Emergency stop for the AI: works whatever has focus.
+  add(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Escape), [this] { aiControl_->stop(); });
   add(QKeySequence(Qt::CTRL | Qt::Key_Escape), [this] { showStartMenu(); });
   add(QKeySequence(Qt::ALT | Qt::Key_Tab), [&wm] { wm.cycleFocus(true); });
   add(QKeySequence(Qt::ALT | Qt::SHIFT | Qt::Key_Tab), [&wm] { wm.cycleFocus(false); });

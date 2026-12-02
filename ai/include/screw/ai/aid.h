@@ -92,6 +92,8 @@ class AidClient {
   void cancel();  ///< Thread-safe.
   core::Status request(const core::JsonValue& req, core::JsonValue* reply);  ///< One request, one reply (status, tools, set_mode).
   void close();
+  /// Wakes a blocked chat()/request() from another thread by shutting the socket down (the call then returns an error).
+  void abort() noexcept;
   /// Test hook: raw access.
   int fd() const noexcept { return fd_; }
 
