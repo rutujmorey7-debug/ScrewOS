@@ -1,0 +1,11 @@
+# Needed only while compiling SCREW OS inside the Debian chroot; removed afterwards.
+build-essential
+cmake
+ninja-build
+pkg-config
+git
+qt6-base-dev
+qt6-wayland-dev
+libqt6svg6-dev
+libpolkit-gobject-1-dev
+libsystemd-dev
