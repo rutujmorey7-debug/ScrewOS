@@ -1,6 +1,7 @@
 #include "screw/ai/agent.h"
 
 #include <cctype>
+#include <algorithm>
 #include <set>
 
 #include "screw/ai/text_filter.h"
@@ -21,12 +22,6 @@ ParsedReply invalid(std::string why, std::string prose = {}) {
 }
 
 bool noNul(const std::string& s) { return s.find('\0') == std::string::npos; }
-
-std::set<std::string> allowedArgs(const std::string& tool) {
-  if (tool == "write_file") return {"path", "content"};
-  if (tool == "run_command") return {};
-  return {"path"};
-}
 
 std::string keyOf(const ToolCall& c) {
   std::string k = c.tool;
@@ -64,26 +59,28 @@ ParsedReply parseModelReply(const std::string& reply) {
   }
   const core::JsonValue* tool = v.find("tool");
   if (tool == nullptr || !tool->isString() || tool->text.empty() || tool->text.size() > 32) return invalid("'tool' must be a tool name", prose);
-  bool known = false;
-  for (const auto& t : ToolHost(PermissionMode::ReadOnly, nullptr, "/").tools())
-    if (t.name == tool->text) known = true;
-  if (!known) return invalid("unknown tool '" + cleanModelText(tool->text).substr(0, 40) + "'", prose);
+  const ToolInfo* info = nullptr;
+  const std::vector<ToolInfo> all = ToolHost(PermissionMode::ReadOnly, nullptr, "/").tools();
+  for (const auto& t : all)
+    if (t.name == tool->text) info = &t;
+  if (info == nullptr) return invalid("unknown tool '" + cleanModelText(tool->text).substr(0, 40) + "'", prose);
   ToolCall call;
   call.tool = tool->text;
   const core::JsonValue* args = v.find("args");
   const core::JsonValue* argv = v.find("argv");
   if (args != nullptr) {
     if (!args->isObject()) return invalid("'args' must be an object", prose);
-    const auto allowed = allowedArgs(call.tool);
     for (const auto& [k, val] : args->members) {
-      if (!allowed.count(k)) return invalid("tool " + call.tool + " does not take an argument named '" + cleanModelText(k).substr(0, 40) + "'", prose);
+      if (std::find(info->argNames.begin(), info->argNames.end(), k) == info->argNames.end())
+        return invalid("tool " + call.tool + " does not take an argument named '" + cleanModelText(k).substr(0, 40) + "'", prose);
       if (!val.isString() || !noNul(val.text)) return invalid("argument '" + k + "' must be a string", prose);
       if (k == "path" && (val.text.empty() || val.text.size() > 4096)) return invalid("'path' must be 1..4096 characters", prose);
       if (k == "content" && val.text.size() > 256 * 1024) return invalid("'content' is larger than 256 KiB", prose);
+      if (k != "path" && k != "content" && val.text.size() > 4096) return invalid("argument '" + k + "' is longer than 4096 characters", prose);
       call.args[k] = val.text;
     }
   }
-  if (call.tool == "run_command") {
+  if (info->usesArgv) {
     if (argv == nullptr || !argv->isArray() || argv->items.empty() || argv->items.size() > 32) return invalid("run_command needs 'argv': a list of 1..32 strings", prose);
     for (const auto& a : argv->items) {
       if (!a.isString() || a.text.size() > 4096 || !noNul(a.text)) return invalid("every argv entry must be a string of at most 4096 characters", prose);
@@ -92,8 +89,8 @@ ParsedReply parseModelReply(const std::string& reply) {
     if (call.argv[0].empty()) return invalid("argv[0] must name a program", prose);
   } else {
     if (argv != nullptr) return invalid("only run_command takes 'argv'", prose);
-    if (call.args.find("path") == call.args.end()) return invalid("tool " + call.tool + " needs a 'path'", prose);
-    if (call.tool == "write_file" && call.args.find("content") == call.args.end()) return invalid("write_file needs 'content'", prose);
+    for (const auto& r : info->requiredArgs)
+      if (call.args.find(r) == call.args.end()) return invalid("tool " + call.tool + " needs '" + r + "'", prose);
   }
   out.kind = ParsedReply::Kind::Call;
   out.prose = prose;

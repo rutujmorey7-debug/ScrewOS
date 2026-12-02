@@ -41,6 +41,12 @@ struct ToolInfo {
   std::string description;
   PermissionMode minimumMode;
   bool changesSystem;
+  std::vector<std::string> argNames;      ///< Every argument the tool accepts (all strings).
+  std::vector<std::string> requiredArgs;
+  bool usesArgv = false;                  ///< run_command: takes `argv` instead of named arguments.
+  /// Desktop tools act on the user's desktop session (open an app, click a button...). They are authorized here, in
+  /// the daemon, like every other tool, but EXECUTED by the connected desktop client, which re-checks them.
+  bool desktop = false;
 };
 
 /// The tool layer: the only way the AI touches the operating system. Tools act on the real system with the
@@ -70,7 +76,12 @@ class ToolHost {
   void setAuditSink(std::function<void(const core::AuditEntry&)> sink) { sink_ = std::move(sink); }
   void resetSession() { tainted_ = false; }
 
-  std::vector<ToolInfo> tools() const;
+  std::vector<ToolInfo> tools(bool includeDesktop = true) const;
+  /// For desktop tools: runs the same policy, confirmation and audit steps as execute(), but does not run anything.
+  /// Returns true if the desktop client may now perform the call. `refusal` explains a refusal.
+  bool authorizeDesktop(const ToolCall& call, std::string* refusal);
+  /// Records the outcome of a desktop tool the client performed (audit), and applies the taint rule to listing tools.
+  void recordDesktopResult(const ToolCall& call, bool ok, const std::string& detail);
   ToolResult execute(const ToolCall& call);
 
   static constexpr std::size_t kMaxReadBytes = 64 * 1024;

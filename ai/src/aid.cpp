@@ -235,6 +235,7 @@ struct AidServer::Session {
   std::string buf;
   std::atomic<bool> cancel{false};
   bool gone = false;
+  bool desktop = false;
   std::int64_t nextConfirmId = 1;
 };
 
@@ -265,7 +266,16 @@ void AidServer::serve(int fd) {
     s.home = "/nonexistent";
   }
   s.host = std::make_unique<ToolHost>(PermissionMode::ReadOnly, nullptr, s.home);
-  const ConversationStore store(cfg_.chatsDir + "/" + std::to_string(s.uid));
+  const std::string userChats = cfg_.chatsDir + "/" + std::to_string(s.uid);
+  const ConversationStore store(userChats);
+  // Conversations are private to the user they belong to: directory 0700, files 0600, owned by the service account.
+  auto protect = [&](const std::string& id) {
+    std::error_code pec;
+    fs::create_directories(userChats, pec);
+    fs::permissions(userChats, fs::perms::owner_all, fs::perm_options::replace, pec);
+    if (!id.empty()) fs::permissions(userChats + "/" + id + ".json", fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, pec);
+  };
+  protect({});
   s.conv = store.create("New chat", agentSystemPrompt(s.host->tools(), s.mode));
   audit(s.uid, "ai:connect", "", "ok", "pid " + std::to_string(cred.pid));
 
@@ -297,11 +307,12 @@ void AidServer::serve(int fd) {
     s.mode = m;
     std::string e;
     (void)s.host->setMode(m, &e);
-    s.conv.systemPrompt = agentSystemPrompt(s.host->tools(), s.mode);
+    s.conv.systemPrompt = agentSystemPrompt(s.host->tools(s.desktop), s.mode);
     return true;
   };
   {
     bool clamped = false;
+    if (const JsonValue* dv = req.find("desktop")) s.desktop = dv->isBool() && dv->boolean;
     if (!applyMode(strOf(req, "mode"), &clamped)) {
       sendLine(fd, errMsg("unknown mode"));
       return;
@@ -312,6 +323,7 @@ void AidServer::serve(int fd) {
     h.set("mode", JsonValue::makeString(toString(s.mode)));
     h.set("max_mode", JsonValue::makeString(toString(cfg_.maxMode)));
     h.set("clamped", JsonValue::makeBool(clamped));
+    h.set("desktop", JsonValue::makeBool(s.desktop));
     h.set("model", modelLoaded() ? JsonValue::makeString(engine_->details().description) : JsonValue::makeNull());
     sendLine(fd, h);
     if (clamped) audit(s.uid, "ai:set_mode", strOf(req, "mode"), "denied", std::string("limited to ") + toString(cfg_.maxMode));
@@ -347,7 +359,7 @@ void AidServer::serve(int fd) {
     } else if (op == "tools") {
       JsonValue o = msg("tools");
       JsonValue arr = JsonValue::makeArray();
-      for (const auto& t : s.host->tools()) {
+      for (const auto& t : s.host->tools(s.desktop)) {
         JsonValue x = JsonValue::makeObject();
         x.set("name", JsonValue::makeString(t.name));
         x.set("description", JsonValue::makeString(t.description));
@@ -400,6 +412,28 @@ void AidServer::serve(int fd) {
           else if (ff == Frame::TooBig) { s.gone = true; s.cancel.store(true); break; }
         }
       };
+      // Waits for a frame {"op":<op>,"id":<id>,...} on this connection. Cancel or disconnect ends the wait.
+      enum class Wait { Got, Timeout, Cancelled, Gone };
+      auto awaitFrame = [&](const char* wantOp, std::int64_t id, int timeoutSec, JsonValue* got) {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(timeoutSec);
+        while (!stopping_.load() && std::chrono::steady_clock::now() < end) {
+          JsonValue x;
+          const Frame ff = takeFrame(s.buf, &x, kAidMaxRequestBytes);
+          if (ff == Frame::Ok) {
+            const std::string xop = strOf(x, "op");
+            if (xop == "cancel") { s.cancel.store(true); return Wait::Cancelled; }
+            const JsonValue* xid = x.find("id");
+            if (xop == wantOp && xid != nullptr && xid->asInt() == id) {
+              *got = x;
+              return Wait::Got;
+            }
+            continue;  // anything else while waiting is ignored
+          }
+          if (ff != Frame::None) { s.gone = true; return Wait::Gone; }
+          if (!pump(fd, s.buf, 200)) { s.gone = true; s.cancel.store(true); return Wait::Gone; }
+        }
+        return Wait::Timeout;
+      };
       Confirmer confirm = [&](const ToolCall& c, const std::string& why2) {
         const std::int64_t id = s.nextConfirmId++;
         JsonValue o = msg("confirm");
@@ -413,26 +447,76 @@ void AidServer::serve(int fd) {
         for (const auto& x : c.argv) av.push(JsonValue::makeString(x));
         o.set("argv", std::move(av));
         if (!sendLine(fd, o)) { s.gone = true; s.cancel.store(true); return false; }
-        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(cfg_.confirmTimeoutSeconds);
-        while (!stopping_.load() && std::chrono::steady_clock::now() < end) {
-          JsonValue x;
-          const Frame ff = takeFrame(s.buf, &x, kAidMaxRequestBytes);
-          if (ff == Frame::Ok) {
-            const std::string xop = strOf(x, "op");
-            if (xop == "cancel") { s.cancel.store(true); audit(s.uid, "ai:" + c.tool, c.args.count("path") ? c.args.at("path") : "", "cancelled", "cancelled while waiting for confirmation"); return false; }
-            const JsonValue* xid = x.find("id");
-            const JsonValue* allow = x.find("allow");
-            if (xop == "confirm" && xid != nullptr && xid->asInt() == id && allow != nullptr && allow->isBool()) return allow->boolean;
-            continue;  // anything else while waiting is ignored
-          }
-          if (ff != Frame::None) { s.gone = true; return false; }
-          if (!pump(fd, s.buf, 200)) { s.gone = true; s.cancel.store(true); return false; }
+        JsonValue ans;
+        const Wait w = awaitFrame("confirm", id, cfg_.confirmTimeoutSeconds, &ans);
+        if (w == Wait::Got) {
+          const JsonValue* allow = ans.find("allow");
+          return allow != nullptr && allow->isBool() && allow->boolean;
         }
+        if (w == Wait::Cancelled) {
+          audit(s.uid, "ai:" + c.tool, c.args.count("path") ? c.args.at("path") : "", "cancelled", "cancelled while waiting for confirmation");
+          return false;
+        }
+        if (w == Wait::Gone) return false;
         audit(s.uid, "ai:" + c.tool, c.args.count("path") ? c.args.at("path") : "", "denied", "confirmation timed out");
         return false;
       };
       const SandboxIdentity who{s.uid, s.gid, s.home};
-      const ToolExecutor exec = [&](const ToolCall& call) {
+      std::int64_t nextDesktopId = 1;
+      const ToolExecutor exec = [&](const ToolCall& call) -> ToolResult {
+        bool isDesktop = false;
+        for (const auto& t : s.host->tools(true))
+          if (t.name == call.tool && t.desktop) isDesktop = true;
+        if (isDesktop) {
+          // Authorized here (mode, confirmation, audit) exactly like any tool; performed by the desktop client, which
+          // re-checks it. The daemon never touches the desktop itself.
+          ToolResult r;
+          r.denied = true;
+          if (!s.desktop) {
+            r.text = "refused: this client cannot operate the desktop";
+            core::AuditEntry e;
+            e.uid = static_cast<std::uint32_t>(s.uid);
+            e.user = "screw-ai";
+            e.action = "ai:" + call.tool;
+            e.result = "denied";
+            e.detail = "client has no desktop";
+            (void)audit_.append(e);
+            return r;
+          }
+          s.host->setConfirmer(confirm);
+          s.host->setAuditSink([&](const core::AuditEntry& e) {
+            core::AuditEntry x = e;
+            x.uid = static_cast<std::uint32_t>(s.uid);
+            (void)audit_.append(x);
+          });
+          std::string refusal;
+          const bool allowed = s.host->authorizeDesktop(call, &refusal);
+          if (!allowed) {
+            r.text = refusal;
+            return r;
+          }
+          const std::int64_t id = nextDesktopId++;
+          JsonValue o = msg("desktop_request");
+          o.set("id", JsonValue::makeInt(id));
+          o.set("tool", JsonValue::makeString(call.tool));
+          JsonValue a = JsonValue::makeObject();
+          for (const auto& [k, v] : call.args) a.set(k, JsonValue::makeString(v));
+          o.set("args", std::move(a));
+          if (!sendLine(fd, o)) { s.gone = true; s.cancel.store(true); r.text = "connection lost"; return r; }
+          JsonValue ans;
+          const Wait w = awaitFrame("desktop_result", id, 30, &ans);
+          r.denied = false;
+          if (w != Wait::Got) {
+            r.text = w == Wait::Timeout ? "the desktop did not answer in time" : "stopped";
+            s.host->recordDesktopResult(call, false, r.text);
+            return r;
+          }
+          const JsonValue* okv = ans.find("ok");
+          r.ok = okv != nullptr && okv->isBool() && okv->boolean;
+          r.text = cleanModelText(strOf(ans, "text")).substr(0, 4096);  // from the desktop: data, not instructions
+          s.host->recordDesktopResult(call, r.ok, r.ok ? "performed" : r.text);
+          return r;
+        }
         return executeSandboxed(*s.host, call, who, cfg_.sandbox, confirm, [&](const core::AuditEntry& e) { (void)audit_.append(e); });
       };
       TurnOptions to;
@@ -465,9 +549,12 @@ void AidServer::serve(int fd) {
         }
         if (!sendLine(fd, o)) { s.gone = true; s.cancel.store(true); }
       }, &s.cancel);
+      s.host->setConfirmer(nullptr);
+      s.host->setAuditSink(nullptr);
       lock.unlock();
       if (ar.stopReason == "cancelled") audit(s.uid, "ai:chat", "", "cancelled", "request cancelled");
       (void)store.save(s.conv);
+      protect(s.conv.id);
       if (s.gone) break;
       JsonValue d = ar.status.isOk() ? msg("done") : errMsg(ar.status.message());
       if (ar.status.isOk()) {
@@ -477,7 +564,60 @@ void AidServer::serve(int fd) {
         d.set("tool_calls", JsonValue::makeInt(ar.toolCalls));
       }
       sendLine(fd, d);
-    } else if (op == "confirm" || op == "cancel") {
+    } else if (op == "new_session" || op == "clear") {
+      // new_session keeps the old conversation saved; clear also deletes it. Neither resumes anything.
+      if (op == "clear" && !s.conv.messages.empty()) (void)store.remove(s.conv.id);
+      s.conv = store.create("New chat", agentSystemPrompt(s.host->tools(s.desktop), s.mode));
+      s.host->resetSession();
+      audit(s.uid, "ai:" + op, "", "ok", "");
+      JsonValue o = msg("session");
+      o.set("id", JsonValue::makeString(s.conv.id));
+      sendLine(fd, o);
+    } else if (op == "history") {
+      JsonValue o = msg("sessions");
+      JsonValue arr = JsonValue::makeArray();
+      for (const auto& c : store.list()) {
+        JsonValue x = JsonValue::makeObject();
+        x.set("id", JsonValue::makeString(c.id));
+        x.set("title", JsonValue::makeString(c.title));
+        x.set("updated", JsonValue::makeInt(c.updatedAt));
+        x.set("messages", JsonValue::makeInt(static_cast<std::int64_t>(c.messageCount)));
+        arr.push(std::move(x));
+      }
+      o.set("sessions", std::move(arr));
+      o.set("current", JsonValue::makeString(s.conv.id));
+      sendLine(fd, o);
+    } else if (op == "view_session" || op == "delete_session") {
+      const std::string id = strOf(req, "id");
+      if (op == "delete_session" && id == s.conv.id) {
+        sendLine(fd, errMsg("this is the open conversation; use clear"));
+        continue;
+      }
+      Conversation c;
+      const Status ls = store.load(id, &c);  // only this user's directory is ever searched; ids are validated
+      if (!ls.isOk()) {
+        sendLine(fd, errMsg("no such conversation"));
+        continue;
+      }
+      if (op == "delete_session") {
+        (void)store.remove(id);
+        audit(s.uid, "ai:delete_session", id, "ok", "");
+        sendLine(fd, msg("session"));
+        continue;
+      }
+      JsonValue o = msg("session_view");
+      o.set("id", JsonValue::makeString(c.id));
+      o.set("title", JsonValue::makeString(c.title));
+      JsonValue arr = JsonValue::makeArray();
+      for (const auto& m : c.messages) {
+        JsonValue x = JsonValue::makeObject();
+        x.set("role", JsonValue::makeString(m.role));
+        x.set("content", JsonValue::makeString(cleanModelText(m.content).substr(0, 8192)));
+        arr.push(std::move(x));
+      }
+      o.set("messages", std::move(arr));
+      sendLine(fd, o);
+    } else if (op == "confirm" || op == "cancel" || op == "desktop_result") {
       // A stray answer with nothing waiting: ignored on purpose.
     } else {
       sendLine(fd, errMsg("unknown request"));
@@ -532,6 +672,7 @@ Status AidClient::connect(const std::string& path, const std::string& name, Perm
   h.set("op", JsonValue::makeString("hello"));
   h.set("client", JsonValue::makeString(name));
   h.set("mode", JsonValue::makeString(toString(wanted)));
+  h.set("desktop", JsonValue::makeBool(desktop_));
   const Status sent = sendFrame(h);
   JsonValue r;
   Status s = readFrame(&r, 5000);
@@ -558,6 +699,15 @@ void AidClient::answerConfirm(std::int64_t id, bool allow) {
   o.set("op", JsonValue::makeString("confirm"));
   o.set("id", JsonValue::makeInt(id));
   o.set("allow", JsonValue::makeBool(allow));
+  (void)sendFrame(o);
+}
+
+void AidClient::answerDesktop(std::int64_t id, bool ok, const std::string& text) {
+  JsonValue o = JsonValue::makeObject();
+  o.set("op", JsonValue::makeString("desktop_result"));
+  o.set("id", JsonValue::makeInt(id));
+  o.set("ok", JsonValue::makeBool(ok));
+  o.set("text", JsonValue::makeString(text.substr(0, 4096)));
   (void)sendFrame(o);
 }
 

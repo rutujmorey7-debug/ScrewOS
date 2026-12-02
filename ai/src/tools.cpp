@@ -61,15 +61,30 @@ std::string clean(const std::string& s) { return cleanModelText(s); }
 
 const std::vector<ToolInfo>& catalogue() {
   static const std::vector<ToolInfo> t = {
-      {"list_dir", "List a directory (path)", PermissionMode::ReadOnly, false},
-      {"stat", "Owner, permissions and size of a path (path)", PermissionMode::ReadOnly, false},
-      {"read_file", "Read a text file, at most 64 KiB (path)", PermissionMode::ReadOnly, false},
-      {"write_file", "Create or replace a text file (path, content)", PermissionMode::User, true},
-      {"make_dir", "Create a directory (path)", PermissionMode::User, true},
-      {"delete", "Delete a file or an empty directory (path)", PermissionMode::User, true},
-      {"run_command", "Run a program without a shell (argv)", PermissionMode::User, true},
+      {"list_dir", "List a directory (path)", PermissionMode::ReadOnly, false, {"path"}, {"path"}, false, false},
+      {"stat", "Owner, permissions and size of a path (path)", PermissionMode::ReadOnly, false, {"path"}, {"path"}, false, false},
+      {"read_file", "Read a text file, at most 64 KiB (path)", PermissionMode::ReadOnly, false, {"path"}, {"path"}, false, false},
+      {"write_file", "Create or replace a text file (path, content)", PermissionMode::User, true, {"path", "content"}, {"path", "content"}, false, false},
+      {"make_dir", "Create a directory (path)", PermissionMode::User, true, {"path"}, {"path"}, false, false},
+      {"delete", "Delete a file or an empty directory (path)", PermissionMode::User, true, {"path"}, {"path"}, false, false},
+      {"run_command", "Run a program without a shell (argv)", PermissionMode::User, true, {}, {}, true, false},
+      {"desktop_list_apps", "List the applications that can be opened", PermissionMode::ReadOnly, false, {}, {}, false, true},
+      {"desktop_list_windows", "List open windows: id, app, title, state", PermissionMode::ReadOnly, false, {}, {}, false, true},
+      {"desktop_open_app", "Open an application (app = its id from desktop_list_apps; optional arg = a folder for the file explorer)", PermissionMode::User, true,
+       {"app", "arg"}, {"app"}, false, true},
+      {"desktop_focus_window", "Bring a window to the front (window = its id)", PermissionMode::User, true, {"window"}, {"window"}, false, true},
+      {"desktop_close_window", "Close a window (window = its id)", PermissionMode::User, true, {"window"}, {"window"}, false, true},
+      {"desktop_click", "Click a button in a Notepad or Calculator window (window, label = the button text)", PermissionMode::User, true,
+       {"window", "label"}, {"window", "label"}, false, true},
+      {"desktop_type", "Type text into a Notepad window (window, text)", PermissionMode::User, true, {"window", "text"}, {"window", "text"}, false, true},
   };
   return t;
+}
+
+const ToolInfo* findTool(const std::string& name) {
+  for (const auto& t : catalogue())
+    if (t.name == name) return &t;
+  return nullptr;
 }
 
 bool hardBlockedCommand(const std::vector<std::string>& argv, std::string* why) {
@@ -103,7 +118,44 @@ bool ToolHost::setMode(PermissionMode m, std::string* error) {
   return true;
 }
 
-std::vector<ToolInfo> ToolHost::tools() const { return catalogue(); }
+std::vector<ToolInfo> ToolHost::tools(bool includeDesktop) const {
+  std::vector<ToolInfo> out;
+  for (const auto& t : catalogue())
+    if (includeDesktop || !t.desktop) out.push_back(t);
+  return out;
+}
+
+bool ToolHost::authorizeDesktop(const ToolCall& call, std::string* refusal) {
+  const ToolInfo* info = findTool(call.tool);
+  if (info == nullptr || !info->desktop) {
+    *refusal = "not a desktop tool";
+    audit(call, "denied", *refusal);
+    return false;
+  }
+  const Decision d = decide(call, {});
+  if (!d.allow) {
+    *refusal = "refused: " + d.why;
+    audit(call, "denied", d.why);
+    return false;
+  }
+  if (d.confirm) {
+    if (!confirm_ || !confirm_(call, d.why)) {
+      *refusal = confirm_ ? "the user declined" : "needs the user's confirmation, and none is available";
+      audit(call, "denied", "not confirmed: " + d.why);
+      return false;
+    }
+    audit(call, "confirmed", "the user approved: " + d.why);
+  }
+  return true;
+}
+
+void ToolHost::recordDesktopResult(const ToolCall& call, bool ok, const std::string& detail) {
+  // Window titles and similar are text written by other programs: untrusted, like file contents.
+  if (call.tool == "desktop_list_windows" || call.tool == "desktop_list_apps") tainted_ = true;
+  ToolCall shown = call;
+  shown.args["path"] = call.args.count("window") ? "window " + call.args.at("window") : (call.args.count("app") ? "app " + call.args.at("app") : "");
+  audit(shown, ok ? "ok" : "failed", detail);
+}
 
 void ToolHost::audit(const ToolCall& call, const std::string& result, const std::string& detail) {
   if (audit_ == nullptr && !sink_) return;
@@ -141,6 +193,14 @@ ToolHost::Decision ToolHost::decide(const ToolCall& call, const std::string& p) 
     d.why = "run a program";
     return d;
   }
+  if (info->desktop) {
+    d.allow = true;
+    // Closing windows, clicking and typing always ask; opening/focusing ask only after untrusted content was read.
+    const bool always = call.tool == "desktop_close_window" || call.tool == "desktop_click" || call.tool == "desktop_type";
+    d.confirm = info->changesSystem && (always || tainted_ || mode_ != PermissionMode::User);
+    d.why = always ? "the AI wants to operate your desktop" : (tainted_ ? "untrusted content was read earlier in this session" : "desktop action");
+    return d;
+  }
   if (p.empty()) {
     d.why = "missing path";
     return d;
@@ -168,6 +228,12 @@ ToolHost::Decision ToolHost::decide(const ToolCall& call, const std::string& p) 
 
 ToolResult ToolHost::execute(const ToolCall& call) {
   ToolResult r;
+  if (const ToolInfo* ti = findTool(call.tool); ti != nullptr && ti->desktop) {
+    r.denied = true;
+    r.text = "refused: desktop tools are performed by the desktop session, not by the tool host";
+    audit(call, "denied", r.text);
+    return r;
+  }
   std::string resolved;
   auto it = call.args.find("path");
   if (it != call.args.end() && !it->second.empty()) {

@@ -20,7 +20,7 @@ namespace screw::ai {
 /// Wire protocol (version 1): UTF-8 JSON objects, one per line, over a Unix stream socket. Requests are limited to
 /// 64 KiB. Client -> server "op" values: hello, status, tools, set_mode, chat, confirm, cancel, bye.
 /// Server -> client "type" values: hello, status, tools, mode, piece, notice, tool_request, confirm, tool_result,
-/// done, error. Confirmation requests are sent only on the connection that made the chat request and are answered
+/// done, error, desktop_request, session, sessions, session_view. Confirmation requests are sent only on the connection that made the chat request and are answered
 /// only by {"op":"confirm","id":N,"allow":true|false} from that same connection; the model cannot produce one.
 constexpr int kAidProtocolVersion = 1;
 constexpr std::size_t kAidMaxRequestBytes = 64 * 1024;
@@ -85,6 +85,10 @@ class AidClient {
   /// request is denied by timeout.
   core::Status chat(const std::string& text, const std::function<void(const core::JsonValue&)>& onFrame);
   void answerConfirm(std::int64_t id, bool allow);
+  /// A client that can operate the desktop says so in hello (before connect()). Only then does the daemon offer the
+  /// desktop_* tools and send desktop_request frames, which must be answered with answerDesktop().
+  void setDesktopCapable(bool on) { desktop_ = on; }
+  void answerDesktop(std::int64_t id, bool ok, const std::string& text);
   void cancel();  ///< Thread-safe.
   core::Status request(const core::JsonValue& req, core::JsonValue* reply);  ///< One request, one reply (status, tools, set_mode).
   void close();
@@ -95,6 +99,7 @@ class AidClient {
   core::Status sendFrame(const core::JsonValue& v);
   core::Status readFrame(core::JsonValue* out, int timeoutMs);
   int fd_ = -1;
+  bool desktop_ = false;
   std::string buf_;
   std::mutex sendMutex_;
 };
