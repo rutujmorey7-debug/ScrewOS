@@ -8,9 +8,11 @@
 #include <vector>
 
 #include "screw/desktop/window_manager.h"
+#include "system_controls.h"
 
 class QAbstractButton;
 class QTimer;
+class QVBoxLayout;
 
 namespace screw::shell {
 
@@ -19,6 +21,7 @@ class Flyout;
 class ShellContext;
 class TrayButton;
 class VolumeControl;
+class SystemControls;
 
 /// The bottom taskbar (Windows 11 inspired): Start button on the left, pinned and running applications as icon buttons
 /// (one per application; several windows of an app share a button), and on the right Wi-Fi/network, volume, battery,
@@ -50,6 +53,7 @@ class Taskbar : public QWidget {
   QAbstractButton* buttonForApp(const QString& appId) const;
   QAbstractButton* startButton() const noexcept;
   VolumeControl* volume() const noexcept { return volume_; }
+  SystemControls* controls() const noexcept { return controls_; }
   /// Opens a flyout from code (used by tests and shortcuts): "network", "volume" or "calendar".
   void openFlyout(const QString& which);
   Flyout* activeFlyout() const noexcept { return flyout_; }
@@ -71,6 +75,7 @@ class Taskbar : public QWidget {
   void layoutItems();
   void appClicked(const QString& appId);
   void openFlyoutImpl(const QString& which, TrayButton* anchor);
+  void buildQuickPanel(Flyout* f, QVBoxLayout* col);
   void toggleFlyout(const QString& which, TrayButton* anchor);
 
   struct AppItem {
@@ -89,6 +94,8 @@ class Taskbar : public QWidget {
   TrayButton* clock_;
   QTimer* timer_;
   VolumeControl* volume_;
+  SystemControls* controls_;
+  BrightnessControl brightness_;
   Flyout* flyout_ = nullptr;
   QString flyoutKind_;
   QString closedKind_;

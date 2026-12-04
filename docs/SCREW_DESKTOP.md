@@ -35,6 +35,14 @@ Bottom bar, fixed 48 px (the Appearance "top bar height" setting no longer affec
 - Pinned lists persist in the settings file: `dock.pinned` (taskbar) and `start.pinned` (Start). Nothing stored = defaults;
   an explicitly empty list is stored as `none`.
 
+**Quick settings** (click Wi-Fi/volume/battery tray icon): tiles for Wi-Fi, Airplane mode, Battery saver, Dark mode and
+Do not disturb; Volume and Brightness sliders; a Wi-Fi networks page (scan, connect with password, disconnect).
+Wi-Fi/airplane use `nmcli` (password sent on stdin, never in the command line); airplane turns off NetworkManager's radios
+only (Wi-Fi and mobile broadband, not Bluetooth). Battery saver uses `powerprofilesctl`. Brightness writes
+`/sys/class/backlight` and says so when the account lacks permission. Do not disturb stops pop-ups (history still records).
+Anything whose tool/hardware is missing shows "Not installed" / a reason instead of fake state. Night light, screen
+rotation and Bluetooth are not implemented. Tests: `test_system_controls` (fake nmcli/powerprofilesctl, fake sysfs).
+
 Not done: window previews, drag-and-drop pinning, auto-hide, other positions, Bluetooth/brightness/clipboard widgets,
 Quick Settings, weather, notification center (the bell still opens the simple history menu).
 Tests: `test_volume_control` (parsers + fake wpctl/amixer scripts) and the offscreen smoke test, which drives the real

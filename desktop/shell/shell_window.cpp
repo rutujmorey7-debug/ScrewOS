@@ -422,6 +422,7 @@ void ShellWindow::showNotification(const QString& title, const QString& body) {
   history_.prepend(QString("%1: %2").arg(title, body));
   while (history_.size() > 30) history_.removeLast();
   taskbar_->setNotificationCount(static_cast<int>(history_.size()));
+  if (ctx_.themes().config().getString("notify.dnd") == "1") return;  // Do not disturb: recorded, but no pop-up
   toast_->setStyleSheet("#toast{background:#14203A;color:#E6EAF2;border:1px solid #334163;border-radius:8px;}");
   toast_->setText(QString("<b>%1</b><br>%2").arg(title.toHtmlEscaped(), body.toHtmlEscaped()));
   toast_->adjustSize();

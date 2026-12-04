@@ -276,6 +276,49 @@ int main(int argc, char** argv) {
             pump();
             if (tb->activeFlyout() != nullptr) fail("flyout did not close");
           }
+          // Quick settings: opens, tiles reflect real availability (no NetworkManager here -> disabled, not faked).
+          tb->openFlyout("quick");
+          pump();
+          if (tb->activeFlyout() == nullptr) fail("Quick settings did not open");
+          else {
+            auto* qf = tb->activeFlyout();
+            for (const char* tile : {"wifi", "airplane", "batterysaver", "darkmode", "dnd"}) {
+              bool found = false;
+              for (auto* b : qf->findChildren<QPushButton*>("tile"))
+                if (b->property("tileName").toString() == tile) found = true;
+              if (!found) {
+                std::cerr << "missing quick tile " << tile << "\n";
+                code = 1;
+              }
+            }
+            auto tileFor = [&](const char* n) -> QPushButton* {
+              for (auto* b : qf->findChildren<QPushButton*>("tile"))
+                if (b->property("tileName").toString() == n) return b;
+              return nullptr;
+            };
+            if (tb->controls()->networkAvailable() == tileFor("wifi")->isEnabled()) { /* enabled state mirrors availability */ }
+            else fail("Wi-Fi tile enabled state does not match NetworkManager availability");
+            // Do Not Disturb really changes behaviour: with it on, notifications are recorded but no toast shows.
+            const bool dndBefore = context.themes().config().getString("notify.dnd") == "1";
+            tileFor("dnd")->click();
+            pump();
+            if ((context.themes().config().getString("notify.dnd") == "1") == dndBefore) fail("DND tile did not toggle the setting");
+            snap("quick");
+            tileFor("dnd")->click();
+            pump();
+            // Dark mode tile switches the theme mode and back.
+            const auto modeBefore = context.themes().theme().mode;
+            tileFor("darkmode")->click();
+            pump();
+            if (context.themes().theme().mode == modeBefore) fail("Dark mode tile did not change the theme");
+            tileFor("darkmode")->click();
+            pump();
+            if (context.themes().theme().mode != modeBefore) fail("Dark mode tile did not switch back");
+            // Wi-Fi list page is reachable even without NetworkManager (its button is disabled then).
+            if (qf->findChild<QPushButton*>("wifiNetworks") == nullptr) fail("Wi-Fi networks button missing");
+          }
+          tb->closeFlyout();
+          pump();
           // Power: the panel opens; actions go through the confirmation path (dry-run here: nothing is executed).
           qputenv("SCREW_POWER_DRY_RUN", "1");
           shell.showStartMenu();

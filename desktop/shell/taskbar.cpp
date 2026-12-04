@@ -10,6 +10,8 @@
 #include <QPainterPath>
 #include <QPushButton>
 #include <QSlider>
+#include <QGridLayout>
+#include <memory>
 #include <QTextCharFormat>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -21,7 +23,13 @@
 #include "screw/desktop/system_status.h"
 #include "shell_context.h"
 #include "shell_style.h"
+#include "system_controls.h"
 #include "volume_control.h"
+#include "screw/desktop/theme.h"
+#include "theme_manager.h"
+#include <QStackedWidget>
+#include <QLineEdit>
+#include <QScrollArea>
 
 namespace screw::shell {
 
@@ -280,6 +288,7 @@ Taskbar::Taskbar(ShellContext& context, QWidget* parent) : QWidget(parent), ctx_
   setObjectName("taskbar");
   setAttribute(Qt::WA_StyledBackground, false);
   volume_ = new VolumeControl({}, {}, this);
+  controls_ = new SystemControls({}, this);
 
   start_ = new AppButton(AppButton::Kind::Start, this);
   start_->setToolTip("Start (Meta or Ctrl+Esc)");
@@ -291,10 +300,11 @@ Taskbar::Taskbar(ShellContext& context, QWidget* parent) : QWidget(parent), ctx_
   notify_ = new TrayButton(TrayButton::Icon::Bell, this);
   clock_ = new TrayButton(TrayButton::Icon::Clock, this);
   notify_->setToolTip("Notifications");
-  connect(net_, &QAbstractButton::clicked, this, [this] { toggleFlyout("network", net_); });
-  connect(snd_, &QAbstractButton::clicked, this, [this] { toggleFlyout("volume", snd_); });
+  connect(net_, &QAbstractButton::clicked, this, [this] { toggleFlyout("quick", net_); });
+  connect(snd_, &QAbstractButton::clicked, this, [this] { toggleFlyout("quick", snd_); });
   connect(clock_, &QAbstractButton::clicked, this, [this] { toggleFlyout("calendar", clock_); });
   connect(notify_, &QAbstractButton::clicked, this, &Taskbar::notificationsClicked);
+  connect(bat_, &QAbstractButton::clicked, this, [this] { toggleFlyout("quick", bat_); });
   connect(volume_, &VolumeControl::changed, this, [this] { updateTray(); });
 
   timer_ = new QTimer(this);
@@ -526,8 +536,9 @@ void Taskbar::closeFlyout() {
 }
 
 void Taskbar::openFlyout(const QString& which) {
-  TrayButton* a = which == "network" ? net_ : which == "volume" ? snd_ : clock_;
-  openFlyoutImpl(which, a->isHidden() ? clock_ : a);  // a hidden indicator has no position: anchor to the clock
+  const bool quick = which == "network" || which == "volume" || which == "quick";
+  TrayButton* a = which == "network" ? net_ : which == "volume" ? snd_ : quick ? net_ : clock_;
+  openFlyoutImpl(quick ? "quick" : which, a->isHidden() ? clock_ : a);  // a hidden indicator has no position: anchor to the clock
 }
 
 void Taskbar::toggleFlyout(const QString& which, TrayButton* anchor) {
@@ -553,63 +564,8 @@ void Taskbar::openFlyoutImpl(const QString& which, TrayButton* anchor) {
     l->setFont(style::uiFont(11, true));
     col->addWidget(l);
   };
-  auto muted = [&](const QString& t) {
-    auto* l = new QLabel(t, f);
-    l->setObjectName("muted");
-    l->setWordWrap(true);
-    col->addWidget(l);
-  };
-  if (which == "network") {
-    f->setFixedWidth(300);
-    title("Network");
-    const auto nets = desktop::readNetworks();
-    if (nets.empty()) muted("No network interface found.");
-    for (const auto& n : nets) {
-      auto* row = new QLabel(QString("%1  -  %2%3")
-                                 .arg(QString::fromStdString(n.interface), n.wireless ? "Wi-Fi" : "Wired", n.up ? ", connected" : ", not connected"),
-                             f);
-      row->setObjectName(n.up ? "" : "muted");
-      col->addWidget(row);
-    }
-    muted("Status only. Join Wi-Fi networks with nmtui or nmcli in the Terminal.");
-  } else if (which == "volume") {
-    f->setFixedWidth(300);
-    title("Volume");
-    if (!volume_->available()) {
-      muted("No volume tool found (needs wpctl or amixer).");
-    } else {
-      auto* row = new QHBoxLayout();
-      auto* mute = new QPushButton(volume_->state().muted ? "Unmute" : "Mute", f);
-      mute->setObjectName("muteButton");
-      mute->setFixedWidth(72);
-      auto* slider = new QSlider(Qt::Horizontal, f);
-      slider->setObjectName("volumeSlider");
-      slider->setRange(0, 100);
-      slider->setValue(volume_->state().percent);
-      auto* pct = new QLabel(QString("%1%").arg(volume_->state().percent), f);
-      pct->setObjectName("volumePercent");
-      pct->setFixedWidth(40);
-      pct->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-      row->addWidget(mute);
-      row->addWidget(slider, 1);
-      row->addWidget(pct);
-      col->addLayout(row);
-      connect(slider, &QSlider::valueChanged, f, [this, pct](int v) {
-        pct->setText(QString("%1%").arg(v));
-        volume_->setPercent(v);
-      });
-      connect(mute, &QPushButton::clicked, f, [this] { volume_->toggleMute(); });
-      connect(volume_, &VolumeControl::changed, f, [this, mute, slider, pct] {
-        mute->setText(volume_->state().muted ? "Unmute" : "Mute");
-        if (!slider->isSliderDown() && slider->value() != volume_->state().percent) {
-          QSignalBlocker b(slider);
-          slider->setValue(volume_->state().percent);
-          pct->setText(QString("%1%").arg(volume_->state().percent));
-        }
-      });
-      if (!volume_->known()) muted("Could not read the current volume yet.");
-      volume_->refresh();
-    }
+  if (which == "quick") {
+    buildQuickPanel(f, col);
   } else {
     f->setFixedWidth(300);
     title(QDate::currentDate().toString("dddd, d MMMM yyyy"));
@@ -662,6 +618,307 @@ void Taskbar::openFlyoutImpl(const QString& which, TrayButton* anchor) {
   flyout_ = f;
   flyoutKind_ = which;
   f->openAbove(QRect(anchor->mapTo(shell, QPoint(0, 0)), anchor->size()), true);
+}
+
+
+void Taskbar::buildQuickPanel(Flyout* f, QVBoxLayout* col) {
+  f->setFixedWidth(360);
+  col->setSpacing(10);
+  auto* stack = new QStackedWidget(f);
+  col->addWidget(stack);
+  auto* main = new QWidget(stack);
+  auto* mv = new QVBoxLayout(main);
+  mv->setContentsMargins(0, 0, 0, 0);
+  mv->setSpacing(10);
+  auto* title = new QLabel("Quick settings", main);
+  title->setFont(style::uiFont(11, true));
+  mv->addWidget(title);
+
+  // ---- tiles ----
+  struct Tile {
+    QPushButton* b;
+    std::function<void()> update;
+  };
+  auto* grid = new QGridLayout();
+  grid->setSpacing(8);
+  mv->addLayout(grid);
+  auto addTile = [&](const QString& name, const QString& label, int idx) {
+    auto* b = new QPushButton(main);
+    b->setObjectName("tile");
+    b->setProperty("tileName", name);
+    b->setCheckable(true);
+    b->setMinimumHeight(52);
+    b->setToolTip(label);
+    grid->addWidget(b, idx / 2, idx % 2);
+    return b;
+  };
+  auto setTile = [](QPushButton* b, const QString& title2, const QString& sub, bool on, bool enabled) {
+    b->setText(title2 + "\n" + sub);
+    QSignalBlocker block(b);
+    b->setChecked(on && enabled);
+    b->setEnabled(enabled);
+  };
+  auto* wifi = addTile("wifi", "Wi-Fi", 0);
+  auto* air = addTile("airplane", "Airplane mode", 1);
+  auto* saver = addTile("batterysaver", "Battery saver", 2);
+  auto* dark = addTile("darkmode", "Dark mode", 3);
+  auto* dnd = addTile("dnd", "Do not disturb", 4);
+  wifi->setObjectName("tile");
+  auto* sc = controls_;
+  auto updateTiles = [this, sc, wifi, air, saver, dark, dnd, setTile] {
+    const QString noNm = "Not installed";
+    if (!sc->networkAvailable()) {
+      setTile(wifi, "Wi-Fi", noNm, false, false);
+      setTile(air, "Airplane mode", noNm, false, false);
+    } else if (!sc->networkKnown()) {
+      setTile(wifi, "Wi-Fi", "Reading...", false, false);
+      setTile(air, "Airplane mode", "Reading...", false, false);
+    } else {
+      setTile(wifi, "Wi-Fi", sc->wifiEnabled() ? (sc->activeSsid().isEmpty() ? "On, not connected" : sc->activeSsid()) : "Off", sc->wifiEnabled(), true);
+      setTile(air, "Airplane mode", sc->airplane() ? "On" : "Off", sc->airplane(), true);
+    }
+    if (!sc->powerProfilesAvailable()) setTile(saver, "Battery saver", "Not installed", false, false);
+    else if (!sc->powerProfileKnown()) setTile(saver, "Battery saver", "Reading...", false, false);
+    else setTile(saver, "Battery saver", sc->batterySaver() ? "On" : "Off", sc->batterySaver(), true);
+    const bool isDark = ctx_.themes().theme().mode == desktop::ThemeMode::Dark;
+    setTile(dark, "Dark mode", isDark ? "On" : "Off", isDark, true);
+    const bool isDnd = ctx_.themes().config().getString("notify.dnd") == "1";
+    setTile(dnd, "Do not disturb", isDnd ? "On" : "Off", isDnd, true);
+  };
+  updateTiles();
+  connect(sc, &SystemControls::changed, f, updateTiles);
+  connect(wifi, &QPushButton::clicked, f, [sc, wifi] { sc->setWifiEnabled(wifi->isChecked()); });
+  connect(air, &QPushButton::clicked, f, [sc, air] { sc->setAirplane(air->isChecked()); });
+  connect(saver, &QPushButton::clicked, f, [sc, saver] { sc->setBatterySaver(saver->isChecked()); });
+  connect(dark, &QPushButton::clicked, f, [this, updateTiles] {
+    const bool toDark = ctx_.themes().theme().mode != desktop::ThemeMode::Dark;
+    desktop::Theme t;
+    if (desktop::themePreset(toDark ? "classic-dark" : "classic", t)) {
+      const desktop::Theme cur = ctx_.themes().theme();
+      t.wallpaper = cur.wallpaper;  // switching light/dark must not change the user's wallpaper or low-end mode
+      t.reducedGraphics = cur.reducedGraphics;
+      ctx_.themes().setTheme(t);
+    }
+    updateTiles();
+  });
+  connect(dnd, &QPushButton::clicked, f, [this, updateTiles] {
+    const bool on = ctx_.themes().config().getString("notify.dnd") != "1";
+    ctx_.themes().setSetting("notify.dnd", on ? "1" : "0");
+    updateTiles();
+  });
+
+  // ---- Wi-Fi networks entry ----
+  auto* wifiList = new QPushButton("Wi-Fi networks  >", main);
+  wifiList->setObjectName("wifiNetworks");
+  wifiList->setEnabled(sc->networkAvailable());
+  mv->addWidget(wifiList);
+
+  // ---- sliders ----
+  auto sliderRow = [&](const QString& label, const char* sliderName) {
+    auto* row = new QHBoxLayout();
+    auto* l = new QLabel(label, main);
+    l->setFixedWidth(70);
+    auto* s = new QSlider(Qt::Horizontal, main);
+    s->setObjectName(sliderName);
+    s->setRange(0, 100);
+    auto* pct = new QLabel("--", main);
+    pct->setFixedWidth(40);
+    pct->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    row->addWidget(l);
+    row->addWidget(s, 1);
+    row->addWidget(pct);
+    mv->addLayout(row);
+    return std::pair<QSlider*, QLabel*>(s, pct);
+  };
+  auto [vs, vp] = sliderRow("Volume", "volumeSlider");
+  vp->setObjectName("volumePercent");
+  auto* vnote = new QLabel(main);
+  vnote->setObjectName("muted");
+  vnote->setWordWrap(true);
+  auto* mute = new QPushButton("Mute", main);
+  mute->setObjectName("muteButton");
+  mv->addWidget(vnote);
+  mv->addWidget(mute);
+  auto updateVolume = [this, vs, vp, vnote, mute] {
+    const bool have = volume_->available();
+    vs->setEnabled(have && volume_->known());
+    mute->setEnabled(have && volume_->known());
+    mute->setText(volume_->state().muted ? "Unmute" : "Mute");
+    if (volume_->known()) {
+      QSignalBlocker b(vs);
+      if (!vs->isSliderDown()) vs->setValue(volume_->state().percent);
+      vp->setText(QString("%1%").arg(vs->value()));
+      vnote->hide();
+    } else {
+      vnote->setText(!have ? "No volume tool found (needs wpctl or amixer)." : "Volume not readable yet.");
+      vnote->show();
+    }
+  };
+  updateVolume();
+  connect(volume_, &VolumeControl::changed, f, updateVolume);
+  connect(vs, &QSlider::valueChanged, f, [this, vp](int v) {
+    vp->setText(QString("%1%").arg(v));
+    volume_->setPercent(v);
+  });
+  connect(mute, &QPushButton::clicked, f, [this] { volume_->toggleMute(); });
+
+  auto [bs, bp] = sliderRow("Brightness", "brightnessSlider");
+  bp->setObjectName("brightnessPercent");
+  auto* bnote = new QLabel(main);
+  bnote->setObjectName("muted");
+  bnote->setWordWrap(true);
+  mv->addWidget(bnote);
+  if (!brightness_.available()) {
+    bs->setEnabled(false);
+    bnote->setText("No screen backlight found (external monitor or virtual machine).");
+  } else {
+    bs->setValue(brightness_.percent());
+    bp->setText(QString("%1%").arg(brightness_.percent()));
+    if (!brightness_.writable()) {
+      bs->setEnabled(false);
+      bnote->setText("Brightness is read-only: this account may not write the backlight (needs a udev rule).");
+    } else {
+      bnote->hide();
+      connect(bs, &QSlider::valueChanged, f, [this, bp, bnote](int v) {
+        bp->setText(QString("%1%").arg(qMax(5, v)));
+        const QString err = brightness_.setPercent(v);
+        bnote->setVisible(!err.isEmpty());
+        bnote->setText(err);
+      });
+    }
+  }
+  bnote->setVisible(!bnote->text().isEmpty());
+
+  if (const auto b = desktop::readBattery()) {
+    auto* bl = new QLabel(QString("Battery %1%, %2").arg(b->percent).arg(QString::fromStdString(b->state).toLower()), main);
+    bl->setObjectName("batteryInfo");
+    mv->addWidget(bl);
+  }
+  auto* status = new QLabel(main);
+  status->setObjectName("qsStatus");
+  status->setWordWrap(true);
+  status->hide();
+  mv->addWidget(status);
+  connect(sc, &SystemControls::failed, f, [status](const QString& m) {
+    status->setText(m);
+    status->show();
+  });
+
+  // ---- Wi-Fi list page ----
+  auto* page = new QWidget(stack);
+  auto* pv = new QVBoxLayout(page);
+  pv->setContentsMargins(0, 0, 0, 0);
+  pv->setSpacing(8);
+  auto* head = new QHBoxLayout();
+  auto* back = new QPushButton("<  Back", page);
+  back->setObjectName("wifiBack");
+  auto* scanBtn = new QPushButton("Scan", page);
+  scanBtn->setObjectName("wifiScan");
+  head->addWidget(back);
+  head->addStretch(1);
+  head->addWidget(scanBtn);
+  pv->addLayout(head);
+  auto* area = new QScrollArea(page);
+  area->setWidgetResizable(true);
+  area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  area->setFixedHeight(220);
+  auto* listHost = new QWidget();
+  auto* listCol = new QVBoxLayout(listHost);
+  listCol->setContentsMargins(0, 0, 4, 0);
+  listCol->setSpacing(2);
+  area->setWidget(listHost);
+  pv->addWidget(area);
+  auto* pw = new QLineEdit(page);
+  pw->setObjectName("wifiPassword");
+  pw->setEchoMode(QLineEdit::Password);
+  pw->setPlaceholderText("Network password");
+  pw->hide();
+  auto* actionRow = new QHBoxLayout();
+  auto* connectBtn = new QPushButton("Connect", page);
+  connectBtn->setObjectName("wifiConnect");
+  auto* disconnectBtn = new QPushButton("Disconnect", page);
+  disconnectBtn->setObjectName("wifiDisconnect");
+  connectBtn->hide();
+  disconnectBtn->hide();
+  actionRow->addWidget(connectBtn);
+  actionRow->addWidget(disconnectBtn);
+  pv->addWidget(pw);
+  pv->addLayout(actionRow);
+  auto* wstatus = new QLabel(page);
+  wstatus->setObjectName("wifiStatus");
+  wstatus->setWordWrap(true);
+  pv->addWidget(wstatus);
+  stack->addWidget(main);
+  stack->addWidget(page);
+
+  auto selected = std::make_shared<QString>();
+  auto resize = [f, stack, col](QWidget* w) {
+    stack->setCurrentWidget(w);
+    const int h = w->sizeHint().height() + col->contentsMargins().top() + col->contentsMargins().bottom();
+    const QRect g = f->geometry();
+    f->setGeometry(g.x(), g.bottom() + 1 - h, g.width(), h);
+    f->update();
+  };
+  auto rebuildList = [sc, listHost, listCol, pw, connectBtn, disconnectBtn, wstatus, selected] {
+    while (QLayoutItem* it = listCol->takeAt(0)) {
+      if (QWidget* w = it->widget()) {
+        w->hide();
+        w->deleteLater();
+      }
+      delete it;
+    }
+    if (!sc->wifiEnabled()) {
+      auto* l = new QLabel("Wi-Fi is off. Turn it on from Quick settings.", listHost);
+      l->setObjectName("muted");
+      listCol->addWidget(l);
+    } else if (sc->networks().isEmpty()) {
+      auto* l = new QLabel("No networks found. Press Scan.", listHost);
+      l->setObjectName("muted");
+      listCol->addWidget(l);
+    }
+    for (const auto& n : sc->networks()) {
+      auto* b = new QPushButton(QString("%1%2   %3%4").arg(n.active ? "* " : "", n.ssid).arg(n.signal).arg(n.security.isEmpty() ? "%" : "%  (secured)"), listHost);
+      b->setObjectName("net:" + n.ssid);
+      const QString ssid = n.ssid;
+      const bool secured = !n.security.isEmpty(), active = n.active;
+      QObject::connect(b, &QPushButton::clicked, b, [=] {
+        *selected = ssid;
+        wstatus->setText(active ? QString("Connected to %1.").arg(ssid) : QString("Selected %1.").arg(ssid));
+        pw->setVisible(secured && !active);
+        pw->clear();
+        connectBtn->setVisible(!active);
+        disconnectBtn->setVisible(active);
+      });
+      listCol->addWidget(b);
+    }
+    listCol->addStretch(1);
+  };
+  connect(sc, &SystemControls::networksChanged, f, rebuildList);
+  connect(wifiList, &QPushButton::clicked, f, [=] {
+    sc->scan();
+    rebuildList();
+    resize(page);
+  });
+  connect(back, &QPushButton::clicked, f, [=] { resize(main); });
+  connect(scanBtn, &QPushButton::clicked, f, [sc, wstatus] {
+    wstatus->setText("Scanning...");
+    sc->scan();
+  });
+  connect(connectBtn, &QPushButton::clicked, f, [=] {
+    if (selected->isEmpty()) return;
+    wstatus->setText("Connecting to " + *selected + "...");
+    sc->connectTo(*selected, pw->text());
+  });
+  connect(disconnectBtn, &QPushButton::clicked, f, [sc] { sc->disconnectWifi(); });
+  connect(pw, &QLineEdit::returnPressed, connectBtn, &QPushButton::click);
+  connect(sc, &SystemControls::connectFinished, f, [wstatus, pw](const QString& ssid, bool ok, const QString& msg) {
+    wstatus->setText(ok ? "Connected to " + ssid + "." : "Could not connect to " + ssid + ": " + msg);
+    if (ok) pw->clear();
+  });
+  connect(sc, &SystemControls::failed, f, [wstatus](const QString& m) { wstatus->setText(m); });
+
+  sc->refresh();
+  volume_->refresh();
 }
 
 }  // namespace screw::shell
