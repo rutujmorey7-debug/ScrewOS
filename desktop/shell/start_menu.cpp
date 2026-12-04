@@ -323,7 +323,8 @@ void StartMenu::entryContextMenu(const QString& appId, const QPoint& globalPos) 
   menu.addAction("Open", this, [this, appId] { launch(appId); });
   menu.addSeparator();
   menu.addAction(onStart ? "Unpin from Start" : "Pin to Start", this, [this, appId, onStart] { pinToStart(appId, !onStart); });
-  menu.addAction(onBar ? "Unpin from taskbar" : "Pin to taskbar", this, [this, appId, onBar] { pinToTaskbar(appId, !onBar); });
+  QAction* barAct = menu.addAction(onBar ? "Unpin from taskbar" : "Pin to taskbar", this, [this, appId, onBar] { pinToTaskbar(appId, !onBar); });
+  barAct->setEnabled(ctx_.themes().config().getString("taskbar.locked") != "1");
   menu.exec(globalPos);
 }
 
@@ -336,6 +337,7 @@ void StartMenu::pinToStart(const QString& appId, bool pin) {
 }
 
 void StartMenu::pinToTaskbar(const QString& appId, bool pin) {
+  if (ctx_.themes().config().getString("taskbar.locked") == "1") return;  // taskbar is locked
   QStringList l = readPinned(ctx_, "dock.pinned");
   l.removeAll(appId);
   if (pin) l << appId;

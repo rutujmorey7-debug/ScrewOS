@@ -9,9 +9,9 @@ target_link_libraries(screw_shell_aidesk PUBLIC Qt6::Widgets screw::desktop scre
 set_target_properties(screw_shell_aidesk PROPERTIES AUTOMOC ON)
 
 add_executable(screw-shell
-  main.cpp notepad.cpp calculator.cpp paint.cpp terminal.cpp classic_apps.h ai_service.cpp ai_window.cpp ai_service.h ai_window.h theme_manager.cpp shell_context.cpp app_frame.cpp taskbar.cpp flyout.cpp volume_control.cpp system_controls.cpp start_menu.cpp desktop_view.cpp
+  main.cpp notepad.cpp calculator.cpp paint.cpp terminal.cpp classic_apps.h ai_service.cpp ai_window.cpp ai_service.h ai_window.h theme_manager.cpp shell_context.cpp app_frame.cpp taskbar.cpp flyout.cpp volume_control.cpp system_controls.cpp notification_model.cpp notification_center.cpp start_menu.cpp desktop_view.cpp
   builtin_apps.cpp shell_window.cpp
-  theme_manager.h shell_context.h app_frame.h taskbar.h flyout.h volume_control.h system_controls.h start_menu.h shell_style.h pinning.h desktop_view.h shell_window.h app_registry.h builtin_apps.h)
+  theme_manager.h shell_context.h app_frame.h taskbar.h flyout.h volume_control.h system_controls.h notification_model.h notification_center.h start_menu.h shell_style.h pinning.h desktop_view.h shell_window.h app_registry.h builtin_apps.h)
 target_link_libraries(screw-shell PRIVATE screw::desktop screw::explorer_ui screw::control_center_ui screw::appfs screw::motion screw::ai screw::core screw_shell_markup screw_shell_aidesk Qt6::Widgets)
 screw_target_warnings(screw-shell)
 install(TARGETS screw-shell RUNTIME DESTINATION bin)

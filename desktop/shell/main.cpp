@@ -15,6 +15,7 @@
 #include <QPixmap>
 #include <QAbstractButton>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QStyleFactory>
 #include <QTimer>
@@ -29,10 +30,21 @@
 #include "shell_context.h"
 #include "shell_window.h"
 #include "flyout.h"
+#include "notification_center.h"
+#include "notification_model.h"
 #include "start_menu.h"
 #include "taskbar.h"
 #include "screw/core/config.h"
 #include "screw/core/version.h"
+
+static void QTest_middleClick(QWidget* w) {
+  QMouseEvent press(QEvent::MouseButtonPress, QPointF(w->width() / 2.0, w->height() / 2.0), w->mapToGlobal(QPointF(w->width() / 2.0, w->height() / 2.0)),
+                    Qt::MiddleButton, Qt::MiddleButton, Qt::NoModifier);
+  QMouseEvent release(QEvent::MouseButtonRelease, QPointF(w->width() / 2.0, w->height() / 2.0), w->mapToGlobal(QPointF(w->width() / 2.0, w->height() / 2.0)),
+                      Qt::MiddleButton, Qt::NoButton, Qt::NoModifier);
+  QCoreApplication::sendEvent(w, &press);
+  QCoreApplication::sendEvent(w, &release);
+}
 
 int main(int argc, char** argv) {
   QApplication app(argc, argv);
@@ -319,6 +331,85 @@ int main(int argc, char** argv) {
           }
           tb->closeFlyout();
           pump();
+          // Notification center: lists what was recorded, groups, dismisses, clears; DND switch works.
+          {
+            auto* nm = shell.notifications();
+            nm->clear();
+            shell.showNotification("Alpha", "first body", "Files");
+            shell.showNotification("Beta", "second body", "AI");
+            shell.showNotification("Gamma", "third body", "Files");
+            pump();
+            if (nm->count() != 3) fail("notifications were not recorded");
+            shell.showNotificationCenter();
+            pump();
+            auto* nc = shell.notificationCenter();
+            if (!nc->isVisible()) fail("notification center did not open");
+            else {
+              if (nc->findChildren<QPushButton*>("ncDismiss").size() != 3) fail("notification center does not list every notification");
+              if (nc->findChild<QPushButton*>("ncClearGroup:Files") == nullptr || nc->findChild<QPushButton*>("ncClearGroup:AI") == nullptr) fail("notifications are not grouped by app");
+              snap("notifications");
+              nc->findChildren<QPushButton*>("ncDismiss").first()->click();
+              pump();
+              if (nm->count() != 2) fail("dismiss did not remove one notification");
+              nc->findChild<QPushButton*>("ncClearGroup:AI")->click();
+              pump();
+              if (nm->count() != 1) fail("clear group did not remove the group");
+              nc->findChild<QPushButton*>("ncClearAll")->click();
+              pump();
+              if (nm->count() != 0) fail("clear all did not clear");
+              const bool dnd0 = nc->doNotDisturb();
+              nc->findChild<QPushButton*>("ncDnd")->click();
+              pump();
+              if (nc->doNotDisturb() == dnd0) fail("DND switch in the notification center did not toggle");
+              nc->findChild<QPushButton*>("ncDnd")->click();
+              nc->close();
+            }
+          }
+          // Clock format setting, Show desktop, lock, middle-click close.
+          {
+            context.themes().setSetting("clock.format", "12");
+            tb->reload();
+            if (!(tb->clockText().contains("AM") || tb->clockText().contains("PM"))) fail("12-hour clock setting not applied");
+            context.themes().setSetting("clock.format", "24");
+            tb->reload();
+            if (tb->clockText().contains("M")) fail("24-hour clock setting not applied");
+            int visibleBefore = 0;
+            for (auto id : context.windows().all()) {
+              auto* w = context.windows().find(id);
+              if (w != nullptr && w->state != screw::desktop::WindowState::Minimized) ++visibleBefore;
+            }
+            shell.showDesktop();
+            int visibleAfter = 0;
+            for (auto id : context.windows().all()) {
+              auto* w = context.windows().find(id);
+              if (w != nullptr && w->state != screw::desktop::WindowState::Minimized) ++visibleAfter;
+            }
+            if (visibleBefore == 0 || visibleAfter != 0) fail("Show desktop did not minimize the windows");
+            shell.showDesktop();
+            int visibleBack = 0;
+            for (auto id : context.windows().all()) {
+              auto* w = context.windows().find(id);
+              if (w != nullptr && w->state != screw::desktop::WindowState::Minimized) ++visibleBack;
+            }
+            if (visibleBack != visibleBefore) fail("second Show desktop did not restore the windows");
+            // Lock: pin changes through the Start menu are ignored while locked.
+            context.themes().setSetting("taskbar.locked", "1");
+            sm->pinToTaskbar("org.screwos.sysinfo", true);
+            pump();
+            if (tb->buttonForApp("org.screwos.sysinfo") != nullptr) fail("pinning worked although the taskbar is locked");
+            context.themes().setSetting("taskbar.locked", "0");
+            // Middle-click on an app button asks to close that app.
+            QString closed;
+            auto conn = QObject::connect(tb, &screw::shell::Taskbar::closeRequested, [&](const QString& id) { closed = id; });
+            if (auto* b = tb->buttonForApp("org.screwos.settings")) {
+              const auto before = context.windows().windowsOfApp("org.screwos.settings").size();
+              QTest_middleClick(b);
+              pump();
+              if (closed != "org.screwos.settings") fail("middle-click did not request closing the app");
+              if (context.windows().windowsOfApp("org.screwos.settings").size() + 1 != before) fail("middle-click did not close the app's window");
+            } else fail("no Settings button for the middle-click test");
+            QObject::disconnect(conn);
+          }
           // Power: the panel opens; actions go through the confirmation path (dry-run here: nothing is executed).
           qputenv("SCREW_POWER_DRY_RUN", "1");
           shell.showStartMenu();

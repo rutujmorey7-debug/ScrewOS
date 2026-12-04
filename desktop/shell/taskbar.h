@@ -58,6 +58,10 @@ class Taskbar : public QWidget {
   void openFlyout(const QString& which);
   Flyout* activeFlyout() const noexcept { return flyout_; }
   void closeFlyout();
+  void reload();                 ///< "Restart taskbar": closes flyouts and re-reads windows, tray state and settings.
+  void setLocked(bool locked);   ///< Locked: no pin changes from the taskbar.
+  bool locked() const noexcept { return locked_; }
+  QRect notifyAnchor() const;    ///< Bell button rectangle in taskbar coordinates.
 
  signals:
   void startClicked();
@@ -65,10 +69,13 @@ class Taskbar : public QWidget {
   void launchRequested(const QString& appId);  ///< A pinned app that is not running was clicked.
   void appContextMenu(const QString& appId, const QPoint& globalPos);
   void notificationsClicked();
+  void barContextMenu(const QPoint& globalPos);
+  void closeRequested(const QString& appId);  ///< Middle-click on an app button.
 
  protected:
   void paintEvent(QPaintEvent*) override;
   void resizeEvent(QResizeEvent*) override;
+  void contextMenuEvent(QContextMenuEvent*) override;
 
  private:
   void updateTray();
@@ -103,6 +110,7 @@ class Taskbar : public QWidget {
   std::vector<AppItem> apps_;
   int windowCount_ = 0;
   QString clockText_;
+  bool locked_ = false;
 };
 
 }  // namespace screw::shell

@@ -43,6 +43,16 @@ only (Wi-Fi and mobile broadband, not Bluetooth). Battery saver uses `powerprofi
 Anything whose tool/hardware is missing shows "Not installed" / a reason instead of fake state. Night light, screen
 rotation and Bluetooth are not implemented. Tests: `test_system_controls` (fake nmcli/powerprofilesctl, fake sysfs).
 
+**Notification center** (bell, or Meta+N): notifications grouped by source with timestamps, dismiss one, clear a group,
+clear all, and the Do-not-disturb switch. History is in memory only (lost on restart) and covers notifications raised by
+the SCREW desktop and its apps; it does not yet receive desktop-wide D-Bus (`org.freedesktop.Notifications`) messages.
+**Clock:** 12/24-hour switch and Today button in the calendar flyout (`clock.format`); "Open calendar app" appears only if
+gnome-calendar/korganizer/kalendar/evolution is installed. Time-zone settings are not implemented.
+**Taskbar right-click:** Task Manager, appearance settings, Settings, Show desktop (also Meta+D; again to restore), Lock the
+taskbar (`taskbar.locked`, blocks pin changes), Restart taskbar (closes flyouts, re-reads windows, tray and settings).
+Middle-click an app button closes its active window. Auto-hide and position choices are not implemented yet.
+Tests: `test_notification_model`, smoke (center, dismiss/clear, DND, Show desktop, lock, middle-click, clock format).
+
 Not done: window previews, drag-and-drop pinning, auto-hide, other positions, Bluetooth/brightness/clipboard widgets,
 Quick Settings, weather, notification center (the bell still opens the simple history menu).
 Tests: `test_volume_control` (parsers + fake wpctl/amixer scripts) and the offscreen smoke test, which drives the real

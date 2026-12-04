@@ -2,14 +2,18 @@
 
 #include <QAbstractButton>
 #include <QCalendarWidget>
+#include <QContextMenuEvent>
 #include <QDate>
 #include <QDateTime>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMouseEvent>
+#include <functional>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
 #include <QSlider>
+#include <QStandardPaths>
 #include <QGridLayout>
 #include <memory>
 #include <QTextCharFormat>
@@ -74,6 +78,7 @@ class AppButton : public QAbstractButton {
   }
   int windows() const { return windows_; }
   bool active() const { return active_; }
+  std::function<void()> onMiddleClick;
   QSize sizeHint() const override { return {kItemW, kItemH}; }
 
  protected:
@@ -111,6 +116,14 @@ class AppButton : public QAbstractButton {
       p.drawRoundedRect(QRectF(rect().center().x() - w / 2, height() - 5, w, 3), 1.5, 1.5);
     }
   }
+  void mouseReleaseEvent(QMouseEvent* e) override {
+    if (e->button() == Qt::MiddleButton && kind_ == Kind::App && rect().contains(e->pos())) {
+      if (onMiddleClick) onMiddleClick();
+      e->accept();
+      return;
+    }
+    QAbstractButton::mouseReleaseEvent(e);
+  }
   void enterEvent(QEnterEvent*) override { update(); }
   void leaveEvent(QEvent*) override { update(); }
 
@@ -130,7 +143,7 @@ class TrayButton : public QAbstractButton {
     setFocusPolicy(Qt::NoFocus);
     setCursor(Qt::PointingHandCursor);
     setFixedHeight(kItemH);
-    setFixedWidth(icon == Icon::Clock ? 76 : 34);
+    setFixedWidth(icon == Icon::Clock ? 88 : 34);
   }
   // Network
   void setNetwork(bool wireless, bool connected) {
@@ -328,6 +341,22 @@ void Taskbar::paintEvent(QPaintEvent*) {
 
 void Taskbar::resizeEvent(QResizeEvent*) { layoutItems(); }
 
+void Taskbar::contextMenuEvent(QContextMenuEvent* e) {
+  emit barContextMenu(e->globalPos());
+  e->accept();
+}
+
+void Taskbar::reload() {
+  closeFlyout();
+  volume_->refresh();
+  refresh();
+  updateTray();
+  update();
+}
+
+void Taskbar::setLocked(bool locked) { locked_ = locked; }
+QRect Taskbar::notifyAnchor() const { return notify_->geometry(); }
+
 void Taskbar::layoutItems() {
   const int y = (height() - kItemH) / 2;
   int x = kMargin;
@@ -349,7 +378,8 @@ void Taskbar::layoutItems() {
 
 void Taskbar::updateTray() {
   const QDateTime now = QDateTime::currentDateTime();
-  clockText_ = now.toString("HH:mm");
+  const bool twelve = ctx_.themes().config().getString("clock.format") == "12";
+  clockText_ = now.toString(twelve ? "h:mm AP" : "HH:mm");
   clock_->setTexts(clockText_, now.toString("d/M/yyyy"));
   clock_->setToolTip(now.toString("dddd, d MMMM yyyy"));
 
@@ -468,6 +498,7 @@ void Taskbar::refresh() {
       const QString appId = it.appId;
       connect(b, &QAbstractButton::clicked, this, [this, appId] { appClicked(appId); });
       connect(b, &QWidget::customContextMenuRequested, this, [this, appId, b](const QPoint& p) { emit appContextMenu(appId, b->mapToGlobal(p)); });
+      b->onMiddleClick = [this, appId] { emit closeRequested(appId); };
       b->show();
       it.button = b;
     }
@@ -576,6 +607,41 @@ void Taskbar::openFlyoutImpl(const QString& which, TrayButton* anchor) {
     cal->setHorizontalHeaderFormat(QCalendarWidget::ShortDayNames);
     cal->setFirstDayOfWeek(Qt::Monday);
     cal->setFixedHeight(200);
+    auto* tools = new QHBoxLayout();
+    auto* today = new QPushButton("Today", f);
+    today->setObjectName("calendarToday");
+    auto* fmt = new QPushButton(f);
+    fmt->setObjectName("clockFormat");
+    auto updateFmt = [this, fmt] {
+      fmt->setText(ctx_.themes().config().getString("clock.format") == "12" ? "12-hour clock" : "24-hour clock");
+    };
+    updateFmt();
+    connect(today, &QPushButton::clicked, cal, [cal] {
+      cal->setSelectedDate(QDate::currentDate());
+      cal->showToday();
+    });
+    connect(fmt, &QPushButton::clicked, f, [this, updateFmt] {
+      const bool toTwelve = ctx_.themes().config().getString("clock.format") != "12";
+      ctx_.themes().setSetting("clock.format", toTwelve ? "12" : "24");
+      updateFmt();
+      updateTray();
+    });
+    tools->addWidget(today);
+    tools->addWidget(fmt);
+    tools->addStretch(1);
+    // Hand over to an installed calendar application, if there is one.
+    QString calApp;
+    for (const char* name : {"gnome-calendar", "korganizer", "kalendar", "merkuro-calendar", "evolution"}) {
+      calApp = QStandardPaths::findExecutable(name);
+      if (!calApp.isEmpty()) break;
+    }
+    if (!calApp.isEmpty()) {
+      auto* open = new QPushButton("Open calendar app", f);
+      open->setObjectName("openCalendarApp");
+      connect(open, &QPushButton::clicked, f, [calApp] { QProcess::startDetached(calApp, {}); });
+      tools->addWidget(open);
+    }
+    col->addLayout(tools);
     QTextCharFormat head;
     head.setBackground(style::panel(true));
     head.setForeground(style::muted());

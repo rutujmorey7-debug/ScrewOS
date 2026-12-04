@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QStringList>
+#include <vector>
 #include <QWidget>
 
 #include <map>
@@ -21,6 +22,8 @@ class ShellDesktopHost;
 class DesktopView;
 class ShellContext;
 class StartMenu;
+class NotificationModel;
+class NotificationCenter;
 class Taskbar;
 
 enum class PowerAction { ExitDesktop, Restart, ShutDown };
@@ -47,8 +50,13 @@ class ShellWindow : public QWidget {
   AiCursor* aiCursor() const noexcept { return aiCursor_; }
   AiControlBar* aiControlBar() const noexcept { return aiBar_; }
   int visibleFrameCount() const;
-  QStringList notificationHistory() const { return history_; }
-  void showNotification(const QString& title, const QString& body);
+  QStringList notificationHistory() const;
+  void showNotification(const QString& title, const QString& body, const QString& app = "SCREW OS");
+  NotificationModel* notifications() const noexcept { return notifications_; }
+  NotificationCenter* notificationCenter() const noexcept { return center_; }
+  void showNotificationCenter();
+  void showDesktop();  ///< Minimizes every window; calling it again restores them.
+  bool taskbarLocked() const;
 
   void showStartMenu();
   StartMenu* startMenu() const noexcept { return startMenu_; }
@@ -83,7 +91,10 @@ class ShellWindow : public QWidget {
   std::map<desktop::WindowId, AppFrame*> frames_;
   QWidget* pendingContent_ = nullptr;
   std::map<QString, int> external_;  // app id -> pid of a process we started
-  QStringList history_;
+  NotificationModel* notifications_ = nullptr;
+  NotificationCenter* center_ = nullptr;
+  std::vector<desktop::WindowId> hiddenByShowDesktop_;
+  void showBarMenu(const QPoint& globalPos);
   int cascade_ = 0;
 };
 

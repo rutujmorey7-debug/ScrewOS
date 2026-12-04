@@ -23,6 +23,8 @@
 #include "pinning.h"
 #include "shell_context.h"
 #include "shell_style.h"
+#include "notification_center.h"
+#include "notification_model.h"
 #include "start_menu.h"
 #include "taskbar.h"
 
@@ -121,7 +123,23 @@ ShellWindow::ShellWindow(ShellContext& context, QWidget* parent) : QWidget(paren
   });
   connect(taskbar_, &Taskbar::launchRequested, this, [this](const QString& id) { openApp(id); });
   connect(taskbar_, &Taskbar::appContextMenu, this, [this](const QString& id, const QPoint& p) { showAppMenu(id, p); });
-  connect(taskbar_, &Taskbar::notificationsClicked, this, [this] { showNotificationsMenu(); });
+  notifications_ = new NotificationModel(this);
+  connect(notifications_, &NotificationModel::changed, this, [this] { taskbar_->setNotificationCount(notifications_->count()); });
+  center_ = new NotificationCenter(*notifications_, ctx_, this);
+  connect(taskbar_, &Taskbar::notificationsClicked, this, [this] {
+    if (center_->isVisible() || center_->justClosed()) {
+      center_->close();
+      return;
+    }
+    showNotificationCenter();
+  });
+  connect(taskbar_, &Taskbar::barContextMenu, this, [this](const QPoint& p) { showBarMenu(p); });
+  connect(taskbar_, &Taskbar::closeRequested, this, [this](const QString& appId) {
+    const auto ids = ctx_.windows().windowsOfApp(appId.toStdString());
+    if (ids.empty()) return;
+    const auto f = std::find(ids.begin(), ids.end(), ctx_.windows().focused());
+    closeWindow(f != ids.end() ? *f : ids.back());  // middle-click closes the active window of the app, else the newest
+  });
   connect(taskbar_, &Taskbar::taskClicked, this, [this](WindowId id) {
     auto& wm = ctx_.windows();
     const desktop::Window* w = wm.find(id);
@@ -310,12 +328,13 @@ void ShellWindow::showAppMenu(const QString& appId, const QPoint& globalPos) {
   }
   menu.addSeparator();
   const bool pinned = readPinned(ctx_, "dock.pinned").contains(appId);
-  menu.addAction(pinned ? "Unpin from taskbar" : "Pin to taskbar", this, [this, appId, pinned] {
+  QAction* pinAct = menu.addAction(pinned ? "Unpin from taskbar" : "Pin to taskbar", this, [this, appId, pinned] {
     QStringList l = readPinned(ctx_, "dock.pinned");
     l.removeAll(appId);
     if (!pinned) l << appId;
     writePinned(ctx_, "dock.pinned", l);
   });
+  pinAct->setEnabled(!taskbarLocked());
   menu.exec(globalPos);
 }
 
@@ -374,19 +393,61 @@ void ShellWindow::showTaskMenu(WindowId id, const QPoint& globalPos) {
   menu.exec(globalPos);
 }
 
-void ShellWindow::showNotificationsMenu() {
-  QMenu menu(this);
-  if (history_.isEmpty()) menu.addAction("No notifications")->setEnabled(false);
-  for (const QString& h : history_) menu.addAction(h.left(90))->setEnabled(false);
-  if (!history_.isEmpty()) {
-    menu.addSeparator();
-    menu.addAction("Clear all", this, [this] {
-      history_.clear();
-      taskbar_->setNotificationCount(0);
-    });
+void ShellWindow::showNotificationCenter() {
+  toast_->hide();  // the center shows the same information
+  taskbar_->closeFlyout();
+  if (startMenu_->isVisible()) startMenu_->close();
+  center_->openMenu(QRect(taskbar_->notifyAnchor().translated(taskbar_->pos())));
+}
+
+QStringList ShellWindow::notificationHistory() const {
+  QStringList out;
+  for (const auto& n : notifications_->items()) out << QString("%1: %2").arg(n.title, n.body);
+  return out;
+}
+
+bool ShellWindow::taskbarLocked() const { return ctx_.themes().config().getString("taskbar.locked") == "1"; }
+
+void ShellWindow::showDesktop() {
+  auto& wm = ctx_.windows();
+  std::vector<WindowId> toHide;
+  for (const WindowId id : wm.all()) {
+    const desktop::Window* w = wm.find(id);
+    if (w != nullptr && w->workspace == wm.currentWorkspace() && w->state != WindowState::Minimized) toHide.push_back(id);
   }
-  const QPoint a = taskbar_->mapToGlobal(QPoint(taskbar_->width(), 0));
-  menu.exec(QPoint(a.x() - menu.sizeHint().width(), a.y() - menu.sizeHint().height()));
+  if (!toHide.empty()) {
+    hiddenByShowDesktop_ = toHide;
+    for (const WindowId id : toHide) wm.minimize(id);
+  } else {
+    for (const WindowId id : hiddenByShowDesktop_) {
+      if (wm.find(id) != nullptr) wm.restore(id);
+    }
+    hiddenByShowDesktop_.clear();
+  }
+  taskbar_->refresh();
+}
+
+void ShellWindow::showBarMenu(const QPoint& globalPos) {
+  QMenu menu(this);
+  menu.addAction("Task Manager", this, [this] { openApp("org.screwos.taskmanager"); });
+  menu.addAction("Taskbar and desktop settings", this, [this] { openApp("org.screwos.appearance"); });
+  menu.addAction("Settings", this, [this] { openApp("org.screwos.settings"); });
+  menu.addSeparator();
+  menu.addAction("Show desktop", this, [this] { showDesktop(); });
+  QAction* lock = menu.addAction("Lock the taskbar", this, [this] {
+    ctx_.themes().setSetting("taskbar.locked", taskbarLocked() ? "0" : "1");
+    taskbar_->setLocked(taskbarLocked());
+  });
+  lock->setCheckable(true);
+  lock->setChecked(taskbarLocked());
+  lock->setToolTip("When locked, apps cannot be pinned, unpinned or reordered by drag");
+  menu.addSeparator();
+  menu.addAction("Restart taskbar", this, [this] {
+    if (startMenu_->isVisible()) startMenu_->close();
+    if (center_->isVisible()) center_->close();
+    taskbar_->reload();
+  });
+  menu.exec(globalPos);
 }
 
 // ---- external apps, notifications, shortcuts ------------------------------------------------------
@@ -418,10 +479,8 @@ void ShellWindow::reapExternal() {
   }
 }
 
-void ShellWindow::showNotification(const QString& title, const QString& body) {
-  history_.prepend(QString("%1: %2").arg(title, body));
-  while (history_.size() > 30) history_.removeLast();
-  taskbar_->setNotificationCount(static_cast<int>(history_.size()));
+void ShellWindow::showNotification(const QString& title, const QString& body, const QString& app) {
+  notifications_->add(app, title, body);
   if (ctx_.themes().config().getString("notify.dnd") == "1") return;  // Do not disturb: recorded, but no pop-up
   toast_->setStyleSheet("#toast{background:#14203A;color:#E6EAF2;border:1px solid #334163;border-radius:8px;}");
   toast_->setText(QString("<b>%1</b><br>%2").arg(title.toHtmlEscaped(), body.toHtmlEscaped()));
@@ -447,6 +506,11 @@ void ShellWindow::installShortcuts() {
   };
   add(QKeySequence(Qt::CTRL | Qt::Key_Escape), toggleStart);
   add(QKeySequence(Qt::Key_Meta), toggleStart);
+  add(QKeySequence(Qt::META | Qt::Key_D), [this] { showDesktop(); });
+  add(QKeySequence(Qt::META | Qt::Key_N), [this] {
+    if (center_->isVisible()) center_->close();
+    else showNotificationCenter();
+  });
   add(QKeySequence(Qt::ALT | Qt::Key_Tab), [&wm] { wm.cycleFocus(true); });
   add(QKeySequence(Qt::ALT | Qt::SHIFT | Qt::Key_Tab), [&wm] { wm.cycleFocus(false); });
   add(QKeySequence(Qt::ALT | Qt::Key_F4), [this, &wm] { if (wm.focused() != desktop::kNoWindow) closeWindow(wm.focused()); });
