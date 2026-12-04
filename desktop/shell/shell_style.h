@@ -1,0 +1,78 @@
+#pragma once
+
+#include <QColor>
+#include <QFont>
+#include <QString>
+
+namespace screw::shell::style {
+
+/// The taskbar / Start menu look: dark navy and neutral greys, one calm blue accent. Plain rounded rectangles, one
+/// level of subtle transparency, no gradients and no animation. `solid` (reduced-graphics mode) removes transparency.
+inline constexpr int kBarHeight = 48;
+inline constexpr int kRadius = 10;     // panels and flyouts
+inline constexpr int kItemRadius = 8;  // buttons and tiles
+
+inline QColor bar(bool solid) { return QColor(15, 23, 42, solid ? 255 : 238); }
+inline QColor panel(bool solid) { return QColor(20, 30, 52, solid ? 255 : 251); }  // nearly opaque: windows behind must not show through text
+inline QColor panelBorder() { return QColor(51, 65, 99); }
+inline QColor field() { return QColor(10, 17, 33); }
+inline QColor hover() { return QColor(36, 49, 80); }
+inline QColor pressed() { return QColor(47, 64, 104); }
+inline QColor accent() { return QColor(59, 130, 246); }
+inline QColor text() { return QColor(230, 234, 242); }
+inline QColor muted() { return QColor(148, 163, 184); }
+inline QColor warn() { return QColor(245, 158, 11); }
+inline QColor danger() { return QColor(239, 68, 68); }
+
+/// A fixed set of calm blue/slate tile colours; the same app always gets the same one.
+inline QColor tileColor(const QString& key) {
+  static const QColor c[] = {QColor(37, 99, 235), QColor(2, 132, 199), QColor(79, 70, 229), QColor(71, 85, 105),
+                             QColor(13, 148, 136), QColor(100, 116, 139), QColor(30, 64, 175), QColor(14, 116, 144)};
+  uint h = 2166136261u;
+  for (const QChar ch : key) h = (h ^ ch.unicode()) * 16777619u;
+  return c[h % (sizeof(c) / sizeof(c[0]))];
+}
+
+inline QString glyphFor(const QString& glyph, const QString& name) {
+  if (!glyph.isEmpty()) return glyph.left(2);
+  return name.isEmpty() ? QString("?") : name.left(1).toUpper();
+}
+
+inline QFont uiFont(int pointSize, bool bold = false) {
+  QFont f;
+  f.setFamilies({"Segoe UI", "Noto Sans", "DejaVu Sans"});
+  f.setPointSize(pointSize);
+  f.setBold(bold);
+  return f;
+}
+
+/// Style sheet for the child widgets inside flyouts (labels, buttons, fields, sliders, lists). It is set on the flyout, so it
+/// overrides the application-wide classic stylesheet for these widgets only.
+inline QString flyoutStyleSheet() {
+  return QStringLiteral(
+      "QWidget{background:transparent;}"
+      "QMenu{background:#14203A;color:#E6EAF2;border:1px solid #334163;border-radius:8px;padding:4px;}"
+      "QMenu::item{padding:6px 18px;border-radius:6px;}QMenu::item:selected{background:#243150;}"
+      "QMenu::separator{height:1px;background:#334163;margin:4px 8px;}"
+      "QLabel{color:#E6EAF2;background:transparent;}"
+      "QLabel#muted{color:#94A3B8;}"
+      "QPushButton,QToolButton{color:#E6EAF2;background:transparent;border:none;border-radius:8px;padding:6px 10px;text-align:left;}"
+      "QPushButton:hover,QToolButton:hover{background:#243150;}"
+      "QPushButton:pressed,QToolButton:pressed{background:#2F4068;}"
+      "QPushButton:disabled{color:#64748B;}"
+      "QLineEdit{color:#E6EAF2;background:#0A1121;border:1px solid #334163;border-radius:8px;padding:7px 10px;"
+      "selection-background-color:#3B82F6;selection-color:white;}"
+      "QLineEdit:focus{border:1px solid #3B82F6;}"
+      "QSlider::groove:horizontal{height:4px;background:#334163;border-radius:2px;}"
+      "QSlider::sub-page:horizontal{background:#3B82F6;border-radius:2px;}"
+      "QSlider::handle:horizontal{background:#E6EAF2;width:14px;height:14px;margin:-5px 0;border-radius:7px;}"
+      "QScrollArea{background:transparent;border:none;}"
+      "QScrollBar:vertical{background:transparent;width:8px;margin:0;}"
+      "QScrollBar::handle:vertical{background:#334163;border-radius:4px;min-height:24px;}"
+      "QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0;}"
+      "QCalendarWidget QWidget{background:#14203A;color:#E6EAF2;}"
+      "QCalendarWidget QAbstractItemView{background:#14203A;color:#E6EAF2;selection-background-color:#3B82F6;selection-color:white;}"
+      "QCalendarWidget QToolButton{background:transparent;color:#E6EAF2;}");
+}
+
+}  // namespace screw::shell::style

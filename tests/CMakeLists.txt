@@ -76,6 +76,13 @@ if(TARGET screw-control-center)
 endif()
 
 if(TARGET screw-shell)
+  # Volume control (taskbar): parsing and the command path, with fake wpctl/amixer scripts.
+  add_executable(test_volume_control test_volume_control.cpp ${CMAKE_SOURCE_DIR}/desktop/shell/volume_control.cpp)
+  target_include_directories(test_volume_control PRIVATE ${CMAKE_SOURCE_DIR}/desktop/shell)
+  target_link_libraries(test_volume_control PRIVATE Qt6::Core screw_test_support)
+  screw_target_warnings(test_volume_control)
+  add_test(NAME test_volume_control COMMAND test_volume_control)
+  set_tests_properties(test_volume_control PROPERTIES TIMEOUT 60)
   add_executable(test_desktop_ai test_desktop_ai.cpp)
   target_include_directories(test_desktop_ai PRIVATE ${CMAKE_SOURCE_DIR}/desktop/shell)
   target_link_libraries(test_desktop_ai PRIVATE screw_shell_aidesk screw::ai screw::core Qt6::Widgets screw_test_support)

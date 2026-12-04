@@ -1,0 +1,78 @@
+#pragma once
+
+#include <QString>
+#include <QStringList>
+#include <vector>
+
+#include "flyout.h"
+
+class QLineEdit;
+class QStackedWidget;
+class QVBoxLayout;
+class QGridLayout;
+class QWidget;
+
+namespace screw::shell {
+
+class ShellContext;
+
+/// The Start menu: search box, pinned applications, an All apps list, the user profile and Settings/Power buttons.
+/// It is a lightweight child panel (see Flyout). It lists the built-in applications and the applications installed in
+/// ScrewAppFS; every entry opens through the shell's normal application launcher.
+class StartMenu : public Flyout {
+  Q_OBJECT
+ public:
+  struct Entry {
+    QString id;
+    QString name;
+    QString glyph;
+  };
+
+  StartMenu(ShellContext& context, QWidget* shell);
+
+  /// Rebuilds the entry list and pinned grid, resets to the home page and shows the menu above the Start button.
+  void openMenu(const QRect& startRect);
+
+  // Introspection for tests.
+  QString page() const;  ///< "home", "all" or "search".
+  QStringList pinnedIds() const;
+  QStringList allAppIds() const;     ///< Alphabetical, as listed on the All apps page.
+  QStringList resultIds() const;     ///< Matches of the current search text.
+  QString userDisplayName() const { return userName_; }
+  bool powerPanelVisible() const;
+  QLineEdit* searchField() const noexcept { return search_; }
+  void showAllApps();
+  void showHome();
+  void launch(const QString& appId);
+  void pinToStart(const QString& appId, bool pin);
+  void pinToTaskbar(const QString& appId, bool pin);
+
+ signals:
+  void appRequested(const QString& appId);
+  void powerRequested(const QString& action);  ///< "exit", "restart" or "shutdown".
+
+ private:
+  void loadEntries();
+  void rebuildPinned();
+  void rebuildAll();
+  void search(const QString& text);
+  void entryContextMenu(const QString& appId, const QPoint& globalPos);
+  void togglePower();
+  const Entry* entryFor(const QString& id) const;
+
+  ShellContext& ctx_;
+  std::vector<Entry> entries_;  ///< Sorted by name.
+  QLineEdit* search_;
+  QStackedWidget* pages_;
+  QWidget* pinnedHost_;
+  QGridLayout* pinnedGrid_;
+  QWidget* allHost_;
+  QVBoxLayout* allCol_;
+  QWidget* resultsHost_;
+  QVBoxLayout* resultsCol_;
+  QWidget* powerPanel_;
+  QStringList results_;
+  QString userName_;
+};
+
+}  // namespace screw::shell

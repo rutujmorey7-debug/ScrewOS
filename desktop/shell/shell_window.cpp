@@ -20,7 +20,10 @@
 #include "app_frame.h"
 #include "app_registry.h"
 #include "desktop_view.h"
+#include "pinning.h"
 #include "shell_context.h"
+#include "shell_style.h"
+#include "start_menu.h"
 #include "taskbar.h"
 
 namespace screw::shell {
@@ -102,9 +105,23 @@ ShellWindow::ShellWindow(ShellContext& context, QWidget* parent) : QWidget(paren
   connect(&ctx_, &ShellContext::openRequested, this, [this](const QString& id, const QString& arg) { openApp(id, arg); });
   connect(&ctx_, &ShellContext::notify, this, [this](const QString& t, const QString& b) { showNotification(t, b); });
   connect(&ctx_, &ShellContext::quitRequested, qApp, &QApplication::quit);
-  connect(taskbar_, &Taskbar::startClicked, this, [this] { showStartMenu(); });
+  startMenu_ = new StartMenu(ctx_, this);
+  connect(startMenu_, &StartMenu::appRequested, this, [this](const QString& id) { openApp(id); });
+  connect(startMenu_, &StartMenu::closed, this, [this] { taskbar_->setStartActive(false); });
+  connect(startMenu_, &StartMenu::powerRequested, this, [this](const QString& a) {
+    requestPower(a == "restart" ? PowerAction::Restart : a == "shutdown" ? PowerAction::ShutDown : PowerAction::ExitDesktop);
+  });
+  connect(taskbar_, &Taskbar::startClicked, this, [this] {
+    // A click outside closes the menu first; clicking Start itself while it is open must toggle it off, not reopen it.
+    if (startMenu_->isVisible() || startMenu_->justClosed()) {
+      startMenu_->close();
+      return;
+    }
+    showStartMenu();
+  });
+  connect(taskbar_, &Taskbar::launchRequested, this, [this](const QString& id) { openApp(id); });
+  connect(taskbar_, &Taskbar::appContextMenu, this, [this](const QString& id, const QPoint& p) { showAppMenu(id, p); });
   connect(taskbar_, &Taskbar::notificationsClicked, this, [this] { showNotificationsMenu(); });
-  connect(taskbar_, &Taskbar::taskContextMenu, this, [this](WindowId id, const QPoint& p) { showTaskMenu(id, p); });
   connect(taskbar_, &Taskbar::taskClicked, this, [this](WindowId id) {
     auto& wm = ctx_.windows();
     const desktop::Window* w = wm.find(id);
@@ -114,6 +131,7 @@ ShellWindow::ShellWindow(ShellContext& context, QWidget* parent) : QWidget(paren
     else wm.focus(id);
   });
   connect(&ctx_.themes(), &ThemeManager::themeChanged, this, [this] {
+    taskbar_->refresh();
     relayout();
     update();
   });
@@ -124,7 +142,7 @@ ShellWindow::ShellWindow(ShellContext& context, QWidget* parent) : QWidget(paren
 void ShellWindow::relayout() {
   const QRect full = rect();
   if (full.width() <= 0 || full.height() <= 0) return;
-  const int barH = ctx_.themes().theme().topBarHeight;
+  const int barH = style::kBarHeight;
   desktop_->setGeometry(0, 0, full.width(), full.height() - barH);
   taskbar_->setGeometry(0, full.height() - barH, full.width(), barH);
   // Windows live above the taskbar; snapping and maximizing use the area it leaves.
@@ -258,51 +276,47 @@ void ShellWindow::onWindowEvent(const WindowEvent& e) {
 
 // ---- Start menu ------------------------------------------------------------------------------------
 
-QMenu* ShellWindow::buildStartMenu() {
-  auto* menu = new QMenu(this);
-  menu->setObjectName("startMenu");
-  menu->setAttribute(Qt::WA_DeleteOnClose);
-  // Programs: every built-in application and every installed ScrewAppFS application.
-  QMenu* programs = menu->addMenu("Programs");
-  QList<const AppDescriptor*> apps;
-  for (const auto& a : ctx_.registry().all()) apps.append(&a);
-  std::sort(apps.begin(), apps.end(), [](const AppDescriptor* a, const AppDescriptor* b) { return a->name.toLower() < b->name.toLower(); });
-  for (const AppDescriptor* a : apps) {
-    const QString id = a->id;
-    programs->addAction(a->name, this, [this, id] { openApp(id); });
-  }
-  if (auto* fs = ctx_.appfs()) {
-    const auto installed = fs->list_installed_apps();
-    if (installed.ok() && !installed.value.empty()) {
-      programs->addSeparator();
-      for (const auto& info : installed.value) {
-        const QString id = QString::fromStdString(info.manifest.id);
-        programs->addAction(QString::fromStdString(info.manifest.name), this, [this, id] { openApp(id); });
-      }
-    }
-  }
-  menu->addSeparator();
-  struct Entry { const char* id; const char* label; };
-  for (const Entry& e : {Entry{"org.screwos.explorer", "File Explorer"}, Entry{"org.screwos.ai", "SCREW AI"}, Entry{"org.screwos.settings", "Settings"},
-                         Entry{"org.screwos.terminal", "Terminal"}, Entry{"org.screwos.notepad", "Notepad"}, Entry{"org.screwos.paint", "Paint"},
-                         Entry{"org.screwos.calculator", "Calculator"}, Entry{"org.screwos.taskmanager", "Task Manager"}}) {
-    if (ctx_.registry().find(e.id) == nullptr) continue;  // never show an entry that cannot open
-    const QString id = e.id;
-    menu->addAction(e.label, this, [this, id] { openApp(id); });
-  }
-  menu->addSeparator();
-  QMenu* power = menu->addMenu("Power");
-  power->addAction("Exit desktop", this, [this] { requestPower(PowerAction::ExitDesktop); });
-  menu->addAction("Restart…", this, [this] { requestPower(PowerAction::Restart); });
-  menu->addAction("Shut Down…", this, [this] { requestPower(PowerAction::ShutDown); });
-  return menu;
+void ShellWindow::showStartMenu() {
+  taskbar_->closeFlyout();
+  taskbar_->setStartActive(true);
+  startMenu_->openMenu(taskbar_->startRect().translated(taskbar_->pos()));
+  if (aiBar_ != nullptr && aiBar_->isVisible()) aiBar_->raise();
+  if (aiCursor_ != nullptr) aiCursor_->raise();
 }
 
-void ShellWindow::showStartMenu() {
-  QMenu* menu = buildStartMenu();
-  const QSize hint = menu->sizeHint();
-  const QPoint a = taskbar_->startAnchor();
-  menu->popup(QPoint(a.x(), a.y() - hint.height()));
+void ShellWindow::showAppMenu(const QString& appId, const QPoint& globalPos) {
+  const auto ids = ctx_.windows().windowsOfApp(appId.toStdString());
+  QMenu menu(this);
+  const AppDescriptor* d = ctx_.registry().find(appId);
+  const QString name = d != nullptr ? d->name : appId.section('.', -1);
+  if (ids.empty()) {
+    menu.addAction("Open " + name, this, [this, appId] { openApp(appId); });
+  } else {
+    const auto& wm = ctx_.windows();
+    for (const WindowId id : ids) {
+      const desktop::Window* w = wm.find(id);
+      if (w == nullptr) continue;
+      QAction* a = menu.addAction(QString::fromStdString(w->title).left(40), this, [this, id] {
+        auto& m = ctx_.windows();
+        m.focus(id);
+      });
+      a->setCheckable(true);
+      a->setChecked(wm.focused() == id);
+    }
+    if (d != nullptr && !d->singleInstance) menu.addAction("New window", this, [this, appId] { openApp(appId); });
+    menu.addSeparator();
+    const WindowId target = std::find(ids.begin(), ids.end(), ctx_.windows().focused()) != ids.end() ? ctx_.windows().focused() : ids.front();
+    menu.addAction("Close window", this, [this, target] { closeWindow(target); });
+  }
+  menu.addSeparator();
+  const bool pinned = readPinned(ctx_, "dock.pinned").contains(appId);
+  menu.addAction(pinned ? "Unpin from taskbar" : "Pin to taskbar", this, [this, appId, pinned] {
+    QStringList l = readPinned(ctx_, "dock.pinned");
+    l.removeAll(appId);
+    if (!pinned) l << appId;
+    writePinned(ctx_, "dock.pinned", l);
+  });
+  menu.exec(globalPos);
 }
 
 QStringList ShellWindow::powerCommand(PowerAction action) {
@@ -408,7 +422,7 @@ void ShellWindow::showNotification(const QString& title, const QString& body) {
   history_.prepend(QString("%1: %2").arg(title, body));
   while (history_.size() > 30) history_.removeLast();
   taskbar_->setNotificationCount(static_cast<int>(history_.size()));
-  toast_->setStyleSheet("#toast{background:#FFFFE1;color:#000000;border:1px solid #000000;}");
+  toast_->setStyleSheet("#toast{background:#14203A;color:#E6EAF2;border:1px solid #334163;border-radius:8px;}");
   toast_->setText(QString("<b>%1</b><br>%2").arg(title.toHtmlEscaped(), body.toHtmlEscaped()));
   toast_->adjustSize();
   toast_->move(width() - toast_->width() - 8, height() - taskbar_->height() - toast_->height() - 8);
@@ -426,7 +440,12 @@ void ShellWindow::installShortcuts() {
   auto& wm = ctx_.windows();
   // Emergency stop for the AI: works whatever has focus.
   add(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Escape), [this] { aiControl_->stop(); });
-  add(QKeySequence(Qt::CTRL | Qt::Key_Escape), [this] { showStartMenu(); });
+  auto toggleStart = [this] {
+    if (startMenu_->isVisible()) startMenu_->close();
+    else showStartMenu();
+  };
+  add(QKeySequence(Qt::CTRL | Qt::Key_Escape), toggleStart);
+  add(QKeySequence(Qt::Key_Meta), toggleStart);
   add(QKeySequence(Qt::ALT | Qt::Key_Tab), [&wm] { wm.cycleFocus(true); });
   add(QKeySequence(Qt::ALT | Qt::SHIFT | Qt::Key_Tab), [&wm] { wm.cycleFocus(false); });
   add(QKeySequence(Qt::ALT | Qt::Key_F4), [this, &wm] { if (wm.focused() != desktop::kNoWindow) closeWindow(wm.focused()); });

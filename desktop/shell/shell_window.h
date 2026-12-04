@@ -20,6 +20,7 @@ class DesktopControl;
 class ShellDesktopHost;
 class DesktopView;
 class ShellContext;
+class StartMenu;
 class Taskbar;
 
 enum class PowerAction { ExitDesktop, Restart, ShutDown };
@@ -49,9 +50,8 @@ class ShellWindow : public QWidget {
   QStringList notificationHistory() const { return history_; }
   void showNotification(const QString& title, const QString& body);
 
-  /// Builds the Start menu (caller owns it; it is parented to the shell).
-  QMenu* buildStartMenu();
   void showStartMenu();
+  StartMenu* startMenu() const noexcept { return startMenu_; }
   /// Command line for a power action ("systemctl reboot" / "poweroff"); empty for ExitDesktop.
   static QStringList powerCommand(PowerAction action);
   /// Asks for confirmation, then performs the action. With SCREW_POWER_DRY_RUN=1 nothing is executed.
@@ -67,6 +67,7 @@ class ShellWindow : public QWidget {
   void installShortcuts();
   void showTaskMenu(desktop::WindowId id, const QPoint& globalPos);
   void showNotificationsMenu();
+  void showAppMenu(const QString& appId, const QPoint& globalPos);
 
   ShellContext& ctx_;
   ShellDesktopHost* aiHost_ = nullptr;
@@ -75,6 +76,7 @@ class ShellWindow : public QWidget {
   AiControlBar* aiBar_ = nullptr;
   DesktopView* desktop_;
   Taskbar* taskbar_;
+  StartMenu* startMenu_ = nullptr;
   QLabel* toast_;
   QTimer* toastTimer_;
   QTimer* reapTimer_;

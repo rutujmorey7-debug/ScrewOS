@@ -18,6 +18,29 @@ animations by default.
   atomic save), Calculator, Paint (pen, eraser, shapes, fill, PNG save), Terminal (pipes, not a pty: no vim/top), Task
   Manager, Settings/Control Center, Appearance, System Information, SCREW AI.
 
+## Taskbar and Start menu (Windows 11 inspired)
+
+Bottom bar, fixed 48 px (the Appearance "top bar height" setting no longer affects it). Dark navy/neutral palette in
+`shell_style.h`, rounded buttons, one level of subtle transparency (opaque in reduced-graphics mode), no animation.
+
+- **Left:** Start button, then pinned and running apps as icon buttons. One button per app; several windows share it
+  (click cycles through them). Indicator under the icon: dot = running, bar = active. Click a pinned app that is not
+  running to launch it; right-click for window list, New window, Close, Pin/Unpin.
+- **Right:** network (Wi-Fi/LAN/offline), volume, battery, notifications, clock. Indicators only appear if the hardware
+  exists (`/sys`). Network flyout is **status only** (join Wi-Fi with `nmtui`/`nmcli`). Volume flyout uses `wpctl`, else
+  `amixer`; with neither it says so. Clock opens a calendar flyout.
+- **Start menu** (Start, Meta, or Ctrl+Esc): search (Enter opens first match, Esc closes), Pinned grid, All apps (A-Z,
+  includes ScrewAppFS apps), user profile (real login name), Settings, Power (Exit desktop / Restart / Shut down, via the
+  existing confirmed power path). Right-click an entry to pin/unpin on Start or the taskbar.
+- Pinned lists persist in the settings file: `dock.pinned` (taskbar) and `start.pinned` (Start). Nothing stored = defaults;
+  an explicitly empty list is stored as `none`.
+
+Not done: window previews, drag-and-drop pinning, auto-hide, other positions, Bluetooth/brightness/clipboard widgets,
+Quick Settings, weather, notification center (the bell still opens the simple history menu).
+Tests: `test_volume_control` (parsers + fake wpctl/amixer scripts) and the offscreen smoke test, which drives the real
+buttons (Start toggle, search, All apps, pin/unpin, taskbar click/minimize/restore/launch, flyouts, Power dry-run).
+Mouse clicks on a real display are not verified yet (see ISO test notes).
+
 ## Honest limits
 - The shell runs as the current user. The Terminal warns when that is root. Wi-Fi/Bluetooth/brightness panels are read-only.
 - Backdrop blur is not implemented. Desktop icon positions are not persisted yet.

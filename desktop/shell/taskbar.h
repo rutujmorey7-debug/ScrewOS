@@ -1,43 +1,65 @@
 #pragma once
 
+#include <QElapsedTimer>
+#include <QString>
 #include <QWidget>
 
 #include <map>
+#include <vector>
 
 #include "screw/desktop/window_manager.h"
 
-class QFrame;
-class QLabel;
-class QPushButton;
+class QAbstractButton;
 class QTimer;
-class QToolButton;
 
 namespace screw::shell {
 
+class AppButton;
+class Flyout;
 class ShellContext;
+class TrayButton;
+class VolumeControl;
 
-/// The classic bottom taskbar: Start button, one button per window of the current desktop, and a
-/// tray with the clock and the indicators the hardware really provides (network, sound card).
+/// The bottom taskbar (Windows 11 inspired): Start button on the left, pinned and running applications as icon buttons
+/// (one per application; several windows of an app share a button), and on the right Wi-Fi/network, volume, battery,
+/// notifications and the clock. Network, volume and clock open small flyouts. Only indicators the hardware really provides
+/// are shown (no battery on a desktop PC, no volume button without a sound card).
 class Taskbar : public QWidget {
   Q_OBJECT
  public:
   explicit Taskbar(ShellContext& context, QWidget* parent = nullptr);
+  ~Taskbar() override;
 
-  /// Rebuilds the window buttons from the window model.
+  /// Rebuilds the buttons from the window model and the pinned list.
   void refresh();
   void setNotificationCount(int count);
+  void setStartActive(bool active);
   QPoint startAnchor() const;  ///< Global position of the Start button's top-left corner.
+  QRect startRect() const;     ///< Start button rectangle in taskbar coordinates.
   QString clockText() const;
   QString networkText() const;  ///< Empty when no network interface exists (indicator hidden).
   bool soundIndicatorVisible() const;
-  int taskButtonCount() const noexcept { return static_cast<int>(buttons_.size()); }
-  QPushButton* buttonFor(desktop::WindowId id) const;
-  QPushButton* startButton() const noexcept { return start_; }
+  bool batteryIndicatorVisible() const;
+  QStringList pinnedAppIds() const;
+  QStringList runningAppIds() const;
+  /// One button per application shown (pinned or running).
+  int taskButtonCount() const noexcept { return static_cast<int>(apps_.size()); }
+  /// Number of windows that are represented by those buttons.
+  int windowCount() const noexcept { return windowCount_; }
+  QAbstractButton* buttonFor(desktop::WindowId id) const;  ///< The button of the app that owns this window.
+  QAbstractButton* buttonForApp(const QString& appId) const;
+  QAbstractButton* startButton() const noexcept;
+  VolumeControl* volume() const noexcept { return volume_; }
+  /// Opens a flyout from code (used by tests and shortcuts): "network", "volume" or "calendar".
+  void openFlyout(const QString& which);
+  Flyout* activeFlyout() const noexcept { return flyout_; }
+  void closeFlyout();
 
  signals:
   void startClicked();
-  void taskClicked(desktop::WindowId id);
-  void taskContextMenu(desktop::WindowId id, const QPoint& globalPos);
+  void taskClicked(desktop::WindowId id);      ///< Toggle/focus a window (single-window apps, or the next window of a group).
+  void launchRequested(const QString& appId);  ///< A pinned app that is not running was clicked.
+  void appContextMenu(const QString& appId, const QPoint& globalPos);
   void notificationsClicked();
 
  protected:
@@ -46,19 +68,34 @@ class Taskbar : public QWidget {
 
  private:
   void updateTray();
-  void layoutButtons();
+  void layoutItems();
+  void appClicked(const QString& appId);
+  void openFlyoutImpl(const QString& which, TrayButton* anchor);
+  void toggleFlyout(const QString& which, TrayButton* anchor);
+
+  struct AppItem {
+    QString appId;
+    bool pinned = false;
+    std::vector<desktop::WindowId> windows;
+    AppButton* button = nullptr;
+  };
 
   ShellContext& ctx_;
-  QPushButton* start_;
-  QWidget* tasks_;
-  QFrame* tray_;
-  QLabel* net_;
-  QLabel* snd_;
-  QToolButton* notify_;
-  QLabel* clock_;
+  AppButton* start_;
+  TrayButton* net_;
+  TrayButton* snd_;
+  TrayButton* bat_;
+  TrayButton* notify_;
+  TrayButton* clock_;
   QTimer* timer_;
-  std::map<desktop::WindowId, QPushButton*> buttons_;
-  std::vector<desktop::WindowId> order_;
+  VolumeControl* volume_;
+  Flyout* flyout_ = nullptr;
+  QString flyoutKind_;
+  QString closedKind_;
+  QElapsedTimer closedTimer_;
+  std::vector<AppItem> apps_;
+  int windowCount_ = 0;
+  QString clockText_;
 };
 
 }  // namespace screw::shell

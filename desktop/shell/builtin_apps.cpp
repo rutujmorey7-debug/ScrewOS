@@ -528,7 +528,7 @@ void registerBuiltinApps(ShellContext& ctx) {
     AppDescriptor a;
     a.id = "org.screwos.taskmanager";
     a.name = "Task Manager";
-    a.glyph = "T";
+    a.glyph = "TM";
     a.defaultSize = {720, 520};
     a.singleInstance = true;
     a.create = [](ShellContext&) -> QWidget* { return new TaskManager; };

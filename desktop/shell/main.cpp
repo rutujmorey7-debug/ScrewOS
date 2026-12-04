@@ -13,6 +13,8 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPixmap>
+#include <QAbstractButton>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QStyleFactory>
 #include <QTimer>
@@ -26,6 +28,8 @@
 #include "desktop_view.h"
 #include "shell_context.h"
 #include "shell_window.h"
+#include "flyout.h"
+#include "start_menu.h"
 #include "taskbar.h"
 #include "screw/core/config.h"
 #include "screw/core/version.h"
@@ -148,20 +152,148 @@ int main(int argc, char** argv) {
         std::cout << "windows: " << context.windows().all().size() << " visible: " << visible << " taskbar buttons: " << shell.taskbar()->taskButtonCount()
                   << " clock: " << shell.taskbar()->clockText().toStdString() << "\n";
         if (static_cast<qsizetype>(visible) != open.size()) fail("not every window is visible");
-        if (shell.taskbar()->taskButtonCount() != visible) fail("taskbar buttons do not match the windows");
+        if (shell.taskbar()->windowCount() != visible) fail("taskbar does not represent every window");
         if (shell.taskbar()->clockText().isEmpty()) fail("empty clock");
         // The Start menu must offer the documented entries, and every one of them must open something.
-        QMenu* menu = shell.buildStartMenu();
-        QStringList labels;
-        for (QAction* a : menu->actions()) labels << a->text();
-        std::cout << "start menu: " << labels.join(" | ").toStdString() << "\n";
-        for (const char* want : {"Programs", "File Explorer", "SCREW AI", "Settings", "Terminal", "Notepad", "Paint", "Calculator", "Task Manager", "Power", "Restart…", "Shut Down…"}) {
-          if (!labels.contains(want)) {
-            std::cerr << "missing Start menu entry: " << want << "\n";
+        // Start menu: opens, offers the documented entries, and every pinned/All-apps entry maps to an application that opens.
+        shell.showStartMenu();
+        screw::shell::StartMenu* sm = shell.startMenu();
+        if (!sm->isVisible()) fail("Start menu did not open");
+        std::cout << "start menu: pinned=" << sm->pinnedIds().join(",").toStdString() << " all=" << sm->allAppIds().size() << " user=" << sm->userDisplayName().toStdString() << "\n";
+        for (const char* want : {"org.screwos.explorer", "org.screwos.ai", "org.screwos.settings", "org.screwos.terminal", "org.screwos.notepad", "org.screwos.paint",
+                                 "org.screwos.calculator", "org.screwos.taskmanager"}) {
+          if (!sm->allAppIds().contains(want)) {
+            std::cerr << "missing All apps entry: " << want << "\n";
             code = 1;
           }
         }
-        menu->deleteLater();
+        for (const QString& id : sm->pinnedIds()) {
+          if (context.registry().find(id) == nullptr) fail("pinned entry cannot open");
+        }
+        for (const char* name : {"startSearch", "allAppsButton", "startSettings", "startPower", "profileName"}) {
+          if (sm->findChild<QWidget*>(name) == nullptr) {
+            std::cerr << "missing Start menu control: " << name << "\n";
+            code = 1;
+          }
+        }
+        sm->close();
+        // ---- taskbar and Start menu interactions (real widgets, driven programmatically) ----
+        {
+          using screw::shell::StartMenu;
+          auto* tb = shell.taskbar();
+          const QString shots = qEnvironmentVariable("SCREW_SMOKE_SHOTS");
+          auto snap = [&](const char* name) {
+            if (!shots.isEmpty()) shell.grab().save(shots + "/" + name + ".png");
+          };
+          auto pump = [] { QCoreApplication::processEvents(); };
+          auto key = [](QWidget* w, int k) {
+            QKeyEvent ev(QEvent::KeyPress, k, Qt::NoModifier);
+            QCoreApplication::sendEvent(w, &ev);
+          };
+          tb->startButton()->click();
+          pump();
+          if (!sm->isVisible()) fail("Start button did not open the Start menu");
+          if (sm->page() != "home") fail("Start menu should open on the pinned page");
+          snap("start-home");
+          tb->startButton()->click();
+          pump();
+          if (sm->isVisible()) fail("second Start click did not close the menu");
+          // Search, All apps, Escape.
+          shell.showStartMenu();
+          sm->searchField()->setText("pai");
+          pump();
+          if (sm->page() != "search" || !sm->resultIds().contains("org.screwos.paint")) fail("search for 'pai' did not find Paint");
+          snap("start-search");
+          sm->searchField()->setText("zzzq");
+          pump();
+          if (!sm->resultIds().isEmpty()) fail("search for nonsense returned results");
+          sm->searchField()->clear();
+          pump();
+          if (sm->page() != "home") fail("clearing the search did not return to the pinned page");
+          sm->showAllApps();
+          if (sm->page() != "all") fail("All apps page");
+          snap("start-all");
+          key(sm->searchField(), Qt::Key_Escape);
+          if (sm->isVisible()) fail("Escape did not close the Start menu");
+          // Enter in the search box launches the first match; the menu closes.
+          if (const auto t = context.windows().windowsOfApp("org.screwos.terminal"); !t.empty()) context.windows().focus(t.front());
+          shell.showStartMenu();
+          sm->searchField()->setText("calc");
+          pump();
+          key(sm->searchField(), Qt::Key_Return);
+          pump();
+          if (sm->isVisible()) fail("launching from search left the menu open");
+          {
+            const auto c = context.windows().windowsOfApp("org.screwos.calculator");
+            if (c.empty() || std::find(c.begin(), c.end(), context.windows().focused()) == c.end()) fail("search + Enter did not open/focus Calculator");
+          }
+          // Pinning persists in the settings file and is reflected in the taskbar.
+          sm->pinToStart("org.screwos.paint", false);
+          if (sm->pinnedIds().contains("org.screwos.paint")) fail("unpin from Start");
+          sm->pinToStart("org.screwos.paint", true);
+          if (!sm->pinnedIds().contains("org.screwos.paint")) fail("pin to Start");
+          sm->pinToTaskbar("org.screwos.sysinfo", true);
+          pump();
+          if (!tb->pinnedAppIds().contains("org.screwos.sysinfo") || tb->buttonForApp("org.screwos.sysinfo") == nullptr) fail("pin to taskbar did not add a button");
+          sm->pinToTaskbar("org.screwos.sysinfo", false);
+          pump();
+          if (tb->buttonForApp("org.screwos.sysinfo") != nullptr) fail("unpin from taskbar did not remove the button");
+          // Taskbar buttons: running app toggles minimize/focus; a pinned app that is not running launches.
+          {
+            const auto tids = context.windows().windowsOfApp("org.screwos.terminal");
+            QAbstractButton* tbtn = tb->buttonForApp("org.screwos.terminal");
+            if (tids.empty() || tbtn == nullptr) {
+              fail("no taskbar button for the running Terminal");
+            } else {
+              context.windows().focus(tids.front());
+              tbtn->click();
+              pump();
+              if (context.windows().find(tids.front())->state != screw::desktop::WindowState::Minimized) fail("clicking the active app's button did not minimize it");
+              tbtn->click();
+              pump();
+              if (context.windows().find(tids.front())->state == screw::desktop::WindowState::Minimized || context.windows().focused() != tids.front())
+                fail("clicking a minimized app's button did not restore it");
+            }
+            if (!context.windows().windowsOfApp("org.screwos.ai").empty()) fail("AI window unexpectedly open");
+            QAbstractButton* aibtn = tb->buttonForApp("org.screwos.ai");
+            if (aibtn == nullptr) fail("AI is not pinned to the taskbar by default");
+            else {
+              aibtn->click();
+              pump();
+              if (context.windows().windowsOfApp("org.screwos.ai").empty()) fail("clicking a pinned app did not launch it");
+            }
+          }
+          // Flyouts open and close.
+          for (const char* which : {"volume", "calendar", "network"}) {
+            tb->openFlyout(which);
+            pump();
+            if (tb->activeFlyout() == nullptr || !tb->activeFlyout()->isVisible()) {
+              std::cerr << "flyout did not open: " << which << "\n";
+              code = 1;
+            }
+            snap(which);
+            tb->closeFlyout();
+            pump();
+            if (tb->activeFlyout() != nullptr) fail("flyout did not close");
+          }
+          // Power: the panel opens; actions go through the confirmation path (dry-run here: nothing is executed).
+          qputenv("SCREW_POWER_DRY_RUN", "1");
+          shell.showStartMenu();
+          sm->findChild<QPushButton*>("startPower")->click();
+          if (!sm->powerPanelVisible()) fail("Power panel did not open");
+          snap("start-power");
+          sm->findChild<QPushButton*>("powerShutdown")->click();
+          pump();
+          if (sm->isVisible()) fail("Power action left the menu open");
+          if (shell.notificationHistory().isEmpty() || !shell.notificationHistory().first().contains("systemctl poweroff")) fail("Shut down did not request 'systemctl poweroff'");
+          // Settings button opens the Settings app.
+          const auto setBefore = context.windows().windowsOfApp("org.screwos.settings").size();
+          shell.showStartMenu();
+          sm->findChild<QPushButton*>("startSettings")->click();
+          pump();
+          if (context.windows().windowsOfApp("org.screwos.settings").size() == setBefore && setBefore == 0) fail("Settings button did not open Settings");
+          std::cout << "taskbar/start interactions checked; taskbar apps: " << tb->pinnedAppIds().join(",").toStdString() << " | running: " << tb->runningAppIds().join(",").toStdString() << "\n";
+        }
         // ---- the applications really work (driven without a mouse) ----
         auto contentOf = [&](const char* appId) -> QWidget* {
           const auto ids = context.windows().windowsOfApp(appId);
@@ -210,10 +342,10 @@ int main(int argc, char** argv) {
         // Closing a window removes its frame and taskbar button.
         {
           const auto ids = context.windows().windowsOfApp("org.screwos.calculator");
-          const int before = shell.taskbar()->taskButtonCount();
+          const int before = shell.taskbar()->windowCount();
           if (ids.empty() || !shell.closeWindow(ids.front())) fail("close calculator");
           QCoreApplication::processEvents();
-          if (shell.taskbar()->taskButtonCount() != before - 1) fail("taskbar button not removed on close");
+          if (shell.taskbar()->windowCount() != before - 1) fail("taskbar window not removed on close");
         }
         // The terminal is asynchronous: check its output a moment later.
         if (term != nullptr) {
