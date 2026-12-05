@@ -19,6 +19,8 @@ namespace screw::shell {
 /// What built-in applications and shell widgets share. Owned by the ShellWindow.
 class DesktopControl;
 
+class SoundPlayer;
+
 class ShellContext : public QObject {
   Q_OBJECT
  public:
@@ -31,6 +33,10 @@ class ShellContext : public QObject {
   /// The shared AI service (engine, models, chats). Created on first use so desktops that never open
   /// SCREW AI pay nothing; it outlives the AI window, so a loaded model stays loaded.
   AiService* ai();
+  /// Interface sounds (volume, unmute, devices, notifications); created on first use. Honours "sound.ui.enabled".
+  SoundPlayer* sounds();
+  /// Replaces the sound player (tests inject a fake player); the context takes ownership.
+  void setSoundPlayer(SoundPlayer* p);
   const QString& appfsError() const noexcept { return appfsError_; }
   /// Optional start argument for the app being created (e.g. a folder for Finder); set by the shell.
   QString pendingArgument;
@@ -54,6 +60,7 @@ class ShellContext : public QObject {
   std::unique_ptr<appfs::ScrewAppFS> appfs_;
   QString appfsError_;
   AiService* ai_ = nullptr;
+  SoundPlayer* sounds_ = nullptr;
   DesktopControl* aiControl_ = nullptr;
 };
 

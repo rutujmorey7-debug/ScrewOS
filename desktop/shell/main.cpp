@@ -19,6 +19,8 @@
 #include <QTemporaryDir>
 #include <QGuiApplication>
 #include <QClipboard>
+#include <QElapsedTimer>
+#include <memory>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QStyleFactory>
@@ -40,6 +42,10 @@
 #include "start_menu.h"
 #include "settings/settings_window.h"
 #include "settings/settings_components.h"
+#include "settings/settings_pages.h"
+#include "sound_player.h"
+#include <QComboBox>
+#include <QFile>
 #include "taskbar.h"
 #include "screw/core/config.h"
 #include "screw/core/version.h"
@@ -625,8 +631,167 @@ int main(int argc, char** argv) {
           SettingsDialog::autoAnswer = nullptr;
           if (asked != 1 || cleared != 0) fail("settings: Clear all must ask first and do nothing when declined");
           std::cout << "settings: " << npages << " pages open, search/back/forward/toggles ok (dialogs asked=" << asked << ", cleared=" << cleared << ")\n";
+          if (qEnvironmentVariableIsSet("SCREW_SMOKE_SHOTDIR")) {
+            for (const char* id : {"system.display", "system.sound"}) {
+              sw.navigateTo(id);
+              QElapsedTimer et;
+              et.start();
+              while (et.elapsed() < 1500) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+              sw.grab().save(qEnvironmentVariable("SCREW_SMOKE_SHOTDIR") + "/win-" + id + ".png");
+            }
+          }
           const QPixmap shotp = sw.grab();
           shotp.save(tmp + "/settings.png");
+        }
+        // Display and Sound pages with fake wlr-randr / wpctl / audio player scripts: controls call the right commands,
+        // declined confirmations revert, missing tools give an honest "not available" state.
+        {
+          using namespace screw::settings;
+          auto pump = [](int ms = 0) {
+            QElapsedTimer et;
+            et.start();
+            do { QCoreApplication::processEvents(QEventLoop::AllEvents, 10); } while (et.elapsed() < ms);
+          };
+          auto waitFor = [&](const std::function<bool()>& pred, int ms = 4000) {
+            QElapsedTimer et;
+            et.start();
+            while (et.elapsed() < ms && !pred()) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+            return pred();
+          };
+          auto script = [&](const QString& name, const QString& body) {
+            const QString path = tmp + "/" + name;
+            QFile f(path);
+            f.open(QIODevice::WriteOnly | QIODevice::Truncate);
+            f.write(("#!/bin/sh\n" + body + "\n").toUtf8());
+            f.close();
+            QFile::setPermissions(path, QFile::permissions(path) | QFile::ExeOwner);
+            return path;
+          };
+          auto readLog = [](const QString& p) { QFile f(p); return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString(); };
+          const QString randrLog = tmp + "/randr.log";
+          const QString randrOut = tmp + "/randr.out";
+          { QFile f(randrOut); f.open(QIODevice::WriteOnly);
+            f.write("HDMI-A-1 \"Monitor A\"\n  Enabled: yes\n  Modes:\n    1920x1080 px, 60.000000 Hz (current)\n    1920x1080 px, 50.000000 Hz\n    1280x720 px, 60.000000 Hz\n  Position: 0,0\n  Transform: normal\n  Scale: 1.000000\n"
+                    "eDP-1 \"Panel\"\n  Enabled: yes\n  Modes:\n    1366x768 px, 60.000000 Hz (current)\n  Position: 1920,0\n  Transform: normal\n  Scale: 1.500000\n"); }
+          const QString randr = script("fake-wlr-randr", "if [ $# -eq 0 ]; then cat '" + randrOut + "'; else echo \"$@\" >> '" + randrLog + "'; fi");
+          std::unique_ptr<SettingsPage> dp(createDisplayPage(context, randr));
+          dp->resize(900, 700);
+          dp->show();
+          dp->refresh();
+          if (!waitFor([&] { return dp->findChild<SettingsDropdown*>("res:HDMI-A-1") != nullptr; })) fail("display page: no resolution control for a detected monitor");
+          else {
+            if (dp->findChild<SettingsDropdown*>("scale:eDP-1") == nullptr || dp->findChild<SettingsToggle*>("enabled:eDP-1") == nullptr || dp->findChild<SettingsDropdown*>("arrange:eDP-1") == nullptr) fail("display page: missing controls for two monitors");
+            const auto infos = dp->findChildren<DeviceInformationCard*>();
+            auto* info = infos.isEmpty() ? nullptr : infos.first();
+            if (info == nullptr || !info->valueOf("Current mode").contains("1920 x 1080")) fail("display page: current mode not shown from the compositor");
+            if (qEnvironmentVariableIsSet("SCREW_SMOKE_SHOTDIR")) dp->grab().save(qEnvironmentVariable("SCREW_SMOKE_SHOTDIR") + "/display.png");
+            // Declined confirmation -> change then revert to the previous value.
+            int asked = 0;
+            SettingsDialog::autoAnswer = [&](const QString&, const QString&) { ++asked; return false; };
+            auto* sc = dp->findChild<SettingsDropdown*>("scale:eDP-1");
+            sc->setCurrentIndex(sc->findData("2.00"));
+            emit sc->activated(sc->currentIndex());
+            if (!waitFor([&] { return readLog(randrLog).count('\n') >= 2; })) fail("display page: declined scale change was not reverted");
+            if (asked != 1 || readLog(randrLog) != "--output eDP-1 --scale 2.00\n--output eDP-1 --scale 1.50\n") fail(("display page: scale/revert commands wrong: " + readLog(randrLog).toStdString()).c_str());
+            // Accepted confirmation -> no revert.
+            QFile::remove(randrLog);
+            pump(300);
+            SettingsDialog::autoAnswer = [&](const QString&, const QString&) { ++asked; return true; };
+            auto* hz = dp->findChild<SettingsDropdown*>("hz:HDMI-A-1");
+            if (hz == nullptr) fail("display page: no refresh rate control");
+            else {
+              hz->setCurrentIndex(hz->findData("50.000"));
+              emit hz->activated(hz->currentIndex());
+              if (!waitFor([&] { return asked == 2; })) fail("display page: kept change did not ask");
+              pump(300);
+              if (readLog(randrLog) != "--output HDMI-A-1 --mode 1920x1080@50.000Hz\n") fail(("display page: refresh rate command wrong / unexpected revert: " + readLog(randrLog).toStdString()).c_str());
+            }
+            // Arrangement computes a position from the other monitor's real size and scale.
+            QFile::remove(randrLog);
+            pump(300);
+            auto* arr = dp->findChild<SettingsDropdown*>("arrange:eDP-1");
+            arr->setCurrentIndex(arr->findData("below|HDMI-A-1"));
+            emit arr->activated(arr->currentIndex());
+            if (!waitFor([&] { return readLog(randrLog).contains("--pos"); })) fail("display page: arrangement did not run");
+            else if (!readLog(randrLog).startsWith("--output eDP-1 --pos 0,1080")) fail(("display page: arrangement position wrong: " + readLog(randrLog).toStdString()).c_str());
+            SettingsDialog::autoAnswer = nullptr;
+          }
+          // Not available: tool missing / compositor refuses.
+          {
+            std::unique_ptr<SettingsPage> bad(createDisplayPage(context, script("randr-fail", "echo 'failed to connect to display' >&2; exit 1")));
+            bad->refresh();
+            if (!waitFor([&] { auto* c = bad->cardTitled("Display settings are not available"); return c != nullptr && c->findChildren<QLabel*>().size() > 0 && c->findChild<QLabel*>() != nullptr; })) fail("display page: no 'not available' state");
+            if (bad->findChild<SettingsDropdown*>() != nullptr) fail("display page: shows controls although no monitor is known");
+          }
+          // Sound page.
+          const QString wpLog = tmp + "/wpctl.log";
+          const QString wpStatus = tmp + "/wpctl.status";
+          { QFile f(wpStatus); f.open(QIODevice::WriteOnly);
+            f.write(QString::fromUtf8("PipeWire 'pipewire-0'\n\nAudio\n ├─ Sinks:\n │  *   48. Speakers                            [vol: 0.40]\n │      52. Headphones                          [vol: 1.00]\n ├─ Sources:\n │  *   49. Microphone                          [vol: 0.75]\n").toUtf8()); }
+          const QString wpctl = script("fake-wpctl", "if [ \"$1\" = status ]; then cat '" + wpStatus + "'; else echo \"$@\" >> '" + wpLog + "'; fi");
+          const QString playLog = tmp + "/play.log";
+          context.setSoundPlayer(new screw::shell::SoundPlayer(SCREW_SOUNDS_SOURCE_DIR, script("fake-pw-play", "echo \"$@\" >> '" + playLog + "'")));
+          std::unique_ptr<SettingsPage> sp(createSoundPage(context, wpctl));
+          sp->resize(900, 800);
+          sp->show();
+          sp->refresh();
+          auto* outDev = sp->findChild<SettingsDropdown*>("outputDevice");
+          if (!waitFor([&] { return outDev != nullptr && outDev->count() == 2; })) fail("sound page: output devices not listed");
+          else {
+            if (outDev->value() != "48" || sp->findChild<SettingsSlider*>("outputVolume")->value() != 40 || sp->findChild<SettingsSlider*>("inputVolume")->value() != 75) fail("sound page: state does not match wpctl");
+            outDev->setCurrentIndex(outDev->findData("52"));
+            emit outDev->activated(outDev->currentIndex());
+            if (!waitFor([&] { return readLog(wpLog).contains("set-default 52"); })) fail("sound page: device switch not sent");
+            sp->findChild<SettingsSlider*>("outputVolume")->slider()->setValue(65);
+            if (!waitFor([&] { return readLog(wpLog).contains("set-volume @DEFAULT_AUDIO_SINK@ 0.65"); })) fail("sound page: volume not sent");
+            sp->findChild<SettingsToggle*>("outputMute")->setChecked(true);
+            if (!waitFor([&] { return readLog(wpLog).contains("set-mute @DEFAULT_AUDIO_SINK@ 1"); })) fail("sound page: mute not sent");
+            sp->findChild<SettingsToggle*>("inputMute")->setChecked(true);
+            if (!waitFor([&] { return readLog(wpLog).contains("set-mute @DEFAULT_AUDIO_SOURCE@ 1"); })) fail("sound page: mic mute not sent");
+            if (qEnvironmentVariableIsSet("SCREW_SMOKE_SHOTDIR")) sp->grab().save(qEnvironmentVariable("SCREW_SMOKE_SHOTDIR") + "/sound.png");
+            // Unmute plays the unmute sound; the volume slider plays the volume sound.
+            sp->findChild<SettingsToggle*>("outputMute")->setCheckedSilently(true);  // the fake wpctl never changes its status file
+            sp->findChild<SettingsToggle*>("outputMute")->setChecked(false);
+            if (!waitFor([&] { return readLog(playLog).contains("dialog-information.oga"); })) fail("sound page: no unmute sound");
+            if (!readLog(playLog).contains("audio-volume-change.oga")) fail("sound page: no volume sound");
+            // Test button.
+            QFile::remove(playLog);
+            auto* tb = sp->findChild<QPushButton*>("testSound");
+            if (tb == nullptr || !tb->isEnabled()) fail("sound page: test button missing/disabled");
+            else {
+              tb->click();
+              if (!waitFor([&] { return readLog(playLog).contains("complete.oga"); })) fail("sound page: test sound not played");
+            }
+            // Interface sounds switch persists and silences events (but not the Test button).
+            auto* ui = sp->findChild<SettingsToggle*>("uiSounds");
+            ui->setChecked(false);
+            if (context.themes().config().getString("sound.ui.enabled") != "0") fail("sound page: interface sounds setting not saved");
+            QFile::remove(playLog);
+            context.sounds()->play(screw::shell::SoundPlayer::Event::Notification);
+            pump(300);
+            if (!readLog(playLog).isEmpty()) fail("sound page: event sound played although interface sounds are off");
+            tb->click();
+            if (!waitFor([&] { return readLog(playLog).contains("complete.oga"); })) fail("sound page: test sound must still play with interface sounds off");
+            ui->setChecked(true);
+            // Device removal is noticed while the page is open.
+            { QFile f(wpStatus); f.open(QIODevice::WriteOnly | QIODevice::Truncate);
+              f.write(QString::fromUtf8("PipeWire 'pipewire-0'\n\nAudio\n ├─ Sinks:\n │  *   48. Speakers                            [vol: 0.40]\n ├─ Sources:\n │  *   49. Microphone                          [vol: 0.75]\n").toUtf8()); }
+            QFile::remove(playLog);
+            sp->refresh();
+            if (!waitFor([&] { return readLog(playLog).contains("device-removed.oga"); })) fail("sound page: no device-removed sound");
+          }
+          // Not available states.
+          {
+            std::unique_ptr<SettingsPage> dead(createSoundPage(context, script("wpctl-dead", "echo 'Could not connect to PipeWire' >&2; exit 1")));
+            dead->resize(900, 700);
+            dead->show();
+            dead->refresh();
+            if (!waitFor([&] { auto* c = dead->cardTitled("Audio is not available"); return c != nullptr && c->isVisible(); })) fail("sound page: no 'not available' state when the audio server is down");
+            if (dead->findChild<QPushButton*>("testSound")->isEnabled()) fail("sound page: test button enabled without an output device");
+            if (dead->cardTitled("Volume") != nullptr && dead->cardTitled("Volume")->isVisible()) fail("sound page: volume control shown without devices");
+          }
+          context.setSoundPlayer(new screw::shell::SoundPlayer(SCREW_SOUNDS_SOURCE_DIR, {}));
+          std::cout << "settings: display + sound pages checked with fake wlr-randr/wpctl\n";
         }
         // Closing a window removes its frame and taskbar button.
         {

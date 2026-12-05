@@ -59,6 +59,7 @@ struct Tokens {
                "QLineEdit{background:%10;border:1px solid %5;border-radius:6px;padding:6px 10px;selection-background-color:%8;selection-color:white;}"
                "QLineEdit:focus{border:1px solid %8;}"
                "QComboBox{background:%10;border:1px solid %5;border-radius:6px;padding:5px 10px;min-width:150px;}"
+               "QComboBox::drop-down{border:none;width:26px;background:transparent;}QComboBox::down-arrow{image:none;}"
                "QComboBox QAbstractItemView{background:%4;color:%2;selection-background-color:%8;border:1px solid %5;}"
                "QSlider::groove:horizontal{height:4px;background:%5;border-radius:2px;}"
                "QSlider::sub-page:horizontal{background:%8;border-radius:2px;}"

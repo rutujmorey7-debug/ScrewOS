@@ -1,4 +1,6 @@
 #include "shell_context.h"
+#include "sound_player.h"
+#include "theme_manager.h"
 
 #include "ai_service.h"
 
@@ -21,4 +23,23 @@ AiService* ShellContext::ai() {
   return ai_;
 }
 
+}  // namespace screw::shell
+
+namespace screw::shell {
+void ShellContext::setSoundPlayer(SoundPlayer* p) {
+  if (sounds_ && sounds_ != p) sounds_->deleteLater();
+  sounds_ = p;
+  if (p) {
+    p->setParent(this);
+    p->setEnabledProvider([this] { return themes_.config().getString("sound.ui.enabled") != "0"; });
+  }
+}
+
+SoundPlayer* ShellContext::sounds() {
+  if (!sounds_) {
+    sounds_ = new SoundPlayer({}, {}, this);
+    sounds_->setEnabledProvider([this] { return themes_.config().getString("sound.ui.enabled") != "0"; });
+  }
+  return sounds_;
+}
 }  // namespace screw::shell

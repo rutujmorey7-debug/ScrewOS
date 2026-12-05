@@ -30,6 +30,7 @@
 #include "system_controls.h"
 #include "clipboard_history.h"
 #include "volume_control.h"
+#include "sound_player.h"
 #include <QClipboard>
 #include <QGuiApplication>
 #include "screw/desktop/theme.h"
@@ -975,8 +976,13 @@ void Taskbar::buildQuickPanel(Flyout* f, QVBoxLayout* col) {
   connect(vs, &QSlider::valueChanged, f, [this, vp](int v) {
     vp->setText(QString("%1%").arg(v));
     volume_->setPercent(v);
+    if (ctx_.sounds()) ctx_.sounds()->play(SoundPlayer::Event::VolumeChange);
   });
-  connect(mute, &QPushButton::clicked, f, [this] { volume_->toggleMute(); });
+  connect(mute, &QPushButton::clicked, f, [this] {
+    const bool wasMuted = volume_->state().muted;
+    volume_->toggleMute();
+    if (wasMuted && ctx_.sounds()) ctx_.sounds()->play(SoundPlayer::Event::Unmute);
+  });
 
   auto [bs, bp] = sliderRow("Brightness", "brightnessSlider");
   bp->setObjectName("brightnessPercent");

@@ -39,6 +39,11 @@ class SettingsDropdown : public QComboBox {
   explicit SettingsDropdown(QWidget* parent = nullptr) : QComboBox(parent) {}
   void addChoice(const QString& label, const QString& value) { addItem(label, value); }
   QString value() const { return currentData().toString(); }
+
+ protected:
+  void paintEvent(QPaintEvent*) override;
+
+ public:
   void setValueSilently(const QString& value);  ///< Selects the choice with this value without emitting.
 };
 
@@ -115,7 +120,8 @@ class UsageBar : public QWidget {
 /// Confirmation before destructive operations. Tests can install an automatic answer.
 class SettingsDialog {
  public:
-  static bool confirm(QWidget* parent, const QString& title, const QString& text, const QString& confirmLabel = "Continue", bool destructive = false);
+  static bool confirm(QWidget* parent, const QString& title, const QString& text, const QString& confirmLabel = "Continue", bool destructive = false, int timeoutSeconds = 0);
+  ///< With `timeoutSeconds` > 0 the dialog answers "no" by itself (used where keeping a bad change could lock the user out).
   static void error(QWidget* parent, const QString& title, const QString& text);
   static std::function<bool(const QString& title, const QString& text)> autoAnswer;  ///< Tests only.
 };

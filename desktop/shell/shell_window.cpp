@@ -1,4 +1,5 @@
 #include "shell_window.h"
+#include "sound_player.h"
 
 #include "ai_cursor.h"
 #include "desktop_control.h"
@@ -532,6 +533,7 @@ void ShellWindow::reapExternal() {
 void ShellWindow::showNotification(const QString& title, const QString& body, const QString& app) {
   notifications_->add(app, title, body);
   if (ctx_.themes().config().getString("notify.dnd") == "1") return;  // Do not disturb: recorded, but no pop-up
+  if (ctx_.sounds()) ctx_.sounds()->play(SoundPlayer::Event::Notification);
   toast_->setStyleSheet("#toast{background:#14203A;color:#E6EAF2;border:1px solid #334163;border-radius:8px;}");
   toast_->setText(QString("<b>%1</b><br>%2").arg(title.toHtmlEscaped(), body.toHtmlEscaped()));
   toast_->adjustSize();

@@ -64,6 +64,15 @@ void SettingsToggle::paintEvent(QPaintEvent*) {
 
 // ---- SettingsDropdown / SettingsSlider ---------------------------------------------------------
 
+void SettingsDropdown::paintEvent(QPaintEvent* e) {
+  QComboBox::paintEvent(e);
+  QPainter p(this);  // the style sheet removes the native arrow; draw a chevron so it still looks like a drop-down
+  p.setRenderHint(QPainter::Antialiasing);
+  p.setPen(QPen(palette().color(QPalette::Text), 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+  const int cx = width() - 16, cy = height() / 2;
+  p.drawPolyline(QPolygon({QPoint(cx - 4, cy - 2), QPoint(cx, cy + 2), QPoint(cx + 4, cy - 2)}));
+}
+
 void SettingsDropdown::setValueSilently(const QString& value) {
   QSignalBlocker b(this);
   const int i = findData(value);
@@ -228,12 +237,24 @@ UsageBar::UsageBar(const QString& name, const QString& caption, int percent, QWi
 
 std::function<bool(const QString&, const QString&)> SettingsDialog::autoAnswer;
 
-bool SettingsDialog::confirm(QWidget* parent, const QString& title, const QString& text, const QString& confirmLabel, bool destructive) {
+bool SettingsDialog::confirm(QWidget* parent, const QString& title, const QString& text, const QString& confirmLabel, bool destructive, int timeoutSeconds) {
   if (autoAnswer) return autoAnswer(title, text);
   QMessageBox box(destructive ? QMessageBox::Warning : QMessageBox::Question, title, text, QMessageBox::NoButton, parent);
   auto* yes = box.addButton(confirmLabel, destructive ? QMessageBox::DestructiveRole : QMessageBox::AcceptRole);
   box.addButton("Cancel", QMessageBox::RejectRole);
   box.setDefaultButton(qobject_cast<QPushButton*>(box.buttons().last()));
+  QTimer timer;
+  int left = timeoutSeconds;
+  if (timeoutSeconds > 0) {
+    const QString base = text;
+    auto label = [&] { box.setText(base + QString("\n\nReverting automatically in %1 s.").arg(left)); };
+    label();
+    QObject::connect(&timer, &QTimer::timeout, &box, [&] {
+      if (--left <= 0) box.reject();
+      else label();
+    });
+    timer.start(1000);
+  }
   box.exec();
   return box.clickedButton() == yes;
 }
@@ -270,22 +291,23 @@ SettingsPage::SettingsPage(const QString& title, const QString& description, QWi
     body_->addWidget(d);
   }
   body_->addSpacing(8);
+  body_->addStretch(1);  // short pages keep their content at the top instead of spreading it out
 }
 
 void SettingsPage::addSection(const QString& text) {
-  body_->addSpacing(8);
+  body_->insertSpacing(body_->count() - 1, 8);
   auto* l = new QLabel(text, widget());
   l->setObjectName("sectionTitle");
-  body_->addWidget(l);
+  body_->insertWidget(body_->count() - 1, l);
 }
 
 void SettingsPage::addCard(QWidget* card) {
-  body_->addWidget(card);
+  body_->insertWidget(body_->count() - 1, card);
 }
 
 SettingsCard* SettingsPage::addSetting(const QString& title, const QString& description, QWidget* control) {
   auto* c = new SettingsCard(title, description, control, widget());
-  body_->addWidget(c);
+  body_->insertWidget(body_->count() - 1, c);
   return c;
 }
 

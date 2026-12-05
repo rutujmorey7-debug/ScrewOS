@@ -25,6 +25,8 @@ wpasupplicant
 alsa-utils
 pipewire
 wireplumber
+pipewire-bin
+wlr-randr
 pipewire-alsa
 kmod
 pciutils

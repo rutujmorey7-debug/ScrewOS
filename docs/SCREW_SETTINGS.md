@@ -14,6 +14,8 @@ SCREW OS Update/Recovery, SCREW OS-specific pages, and the remaining System page
 
 | Category | Page | What is real |
 |---|---|---|
+| System | Display | Monitors from `wlr-randr`: resolution, refresh rate (when the compositor reports it), scale, orientation, on/off, arrangement of several monitors. Each change asks "Keep these display settings?" and reverts after 15 s or on No |
+| System | Sound | Output/input devices, volume, mute, default-device switching and live device list from `wpctl`; test sound; interface-sound switch with per-event preview |
 | System | Notifications | Do-not-disturb, pop-up duration (2-30 s), clear history (asks first) |
 | System | Storage | Mounted volumes via QStorageInfo, temp/thumbnail cleanup and Empty Trash (confirmed, bounded to the user's cache dirs, symlinks never followed), large-file scan with "Show in Files" |
 | System | Clipboard | History on/off, history size, clear (asks first) |
@@ -22,6 +24,21 @@ SCREW OS Update/Recovery, SCREW OS-specific pages, and the remaining System page
 
 Home: profile card (from passwd/groups), "Recommended" computed from live state (a volume above 85 %, DND on,
 low memory), and overview cards for the implemented pages only.
+
+### Display and Sound details
+
+- Tools: `wlr-randr` (parsed from its text output, which works on 0.3 and newer) and `wpctl status/set-volume/set-mute/set-default`.
+  Both run asynchronously with timeouts (`tool_runner`). Anything that cannot be read gives an explicit "not available" card with
+  the reason (tool missing, compositor/PipeWire unreachable, no devices) - no values are invented.
+- Display changes affect the running session only and are not restored after a restart yet. Wayland/labwc has no primary-display
+  concept, so none is offered. Audio profiles are not offered (wpctl cannot set them).
+- Interface sounds (`sound_player`) play bundled Ogg files with `pw-play`, `paplay` or `ffplay`. They are used for slider volume
+  changes and unmute in quick settings and in Sound, notifications (not under Do not disturb), and device connect/remove while the
+  Sound page is open. Setting: `sound.ui.enabled`. The Test button ignores that setting.
+- Sounds: `desktop/shell/sounds/` (7 files, ~67 KB) from Ubuntu's `sound-theme-freedesktop` (CC-BY-SA-3.0 / CC-BY-3.0);
+  attribution in `sounds/LICENSES.md`, upstream copyright file alongside. Installed to `share/screw/sounds`.
+  Freesound/Mixkit/Pixabay were not reachable from the build environment, so they are not used.
+- ISO package lists gained `wlr-randr` and `pipewire-bin` (provides `pw-play`).
 
 ## Architecture
 
@@ -46,5 +63,9 @@ added they will go through Polkit (`pkexec`), never by running the shell as root
 ## Tests
 
 - `tests/test_settings_logic.cpp` - search, navigation history, sysinfo parsing, dirSize/cleanContents safety, large-file scan.
+- `tests/test_display_sound.cpp` - wlr-randr/wpctl parsing, command construction, validation (refused requests never run the tool),
+  failures (tool missing, unreachable, bad output, non-zero exit, timeout), sound assets/licence entries/sizes, player behaviour.
+- Smoke also drives the Display and Sound pages with fake tools: controls send exact commands, declined confirmation reverts,
+  mute/unmute/test sounds play, interface sounds off silences events, device removal is noticed, not-available states.
 - `screw-shell --smoke` - opens the window, visits every registered page, back/forward, search -> page, toggles persisting,
   24-hour clock reaching the taskbar, declined confirmation changing nothing.
