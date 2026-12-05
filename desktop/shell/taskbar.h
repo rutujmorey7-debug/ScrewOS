@@ -82,6 +82,7 @@ class Taskbar : public QWidget {
 
  private:
   void updateTray();
+  bool showItem(const char* name) const;
   void layoutItems();
   void appClicked(const QString& appId);
   void openFlyoutImpl(const QString& which, TrayButton* anchor);

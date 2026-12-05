@@ -38,6 +38,8 @@
 #include "clipboard_history.h"
 #include "notification_model.h"
 #include "start_menu.h"
+#include "settings/settings_window.h"
+#include "settings/settings_components.h"
 #include "taskbar.h"
 #include "screw/core/config.h"
 #include "screw/core/version.h"
@@ -561,6 +563,71 @@ int main(int argc, char** argv) {
         QWidget* term = contentOf("org.screwos.terminal");
         if (term != nullptr) screw::shell::terminalSubmitForTest(term, "echo smoke-ok-$((6*7)); pwd");
         else fail("no terminal window");
+        // Settings app: navigation, search, controls that really change state, confirmation dialogs.
+        {
+          using namespace screw::settings;
+          auto pump = [] { for (int i = 0; i < 5; ++i) QCoreApplication::processEvents(); };
+          SettingsWindow sw(context);
+          sw.resize(1000, 660);
+          sw.show();
+          pump();
+          if (sw.currentPageId() != "home" || sw.breadcrumb() != "Home") fail("settings: should open on Home");
+          if (sw.currentPage() == nullptr || sw.currentPage()->findChildren<SettingsCard*>().isEmpty()) fail("settings: Home has no profile card");
+          const int npages = static_cast<int>(sw.catalog().pages().size());
+          for (const auto& p : sw.catalog().pages()) {
+            if (!sw.navigateTo(p.id) || sw.currentPage() == nullptr || sw.currentPage()->pageTitle().isEmpty()) fail(("settings: cannot open " + p.id.toStdString()).c_str());
+            pump();
+          }
+          if (!sw.canGoBack()) fail("settings: no back history");
+          const QString last = sw.currentPageId();
+          sw.back();
+          if (sw.currentPageId() == last || !sw.canGoForward()) fail("settings: back");
+          sw.forward();
+          if (sw.currentPageId() != last) fail("settings: forward");
+          // Search finds a single setting and opens its page.
+          sw.searchField()->setText("do not disturb");
+          pump();
+          if (sw.searchResultTitles().isEmpty() || !sw.activateSearchResult(0) || sw.currentPageId() != "system.notifications") fail("settings: search for 'do not disturb' did not open Notifications");
+          sw.searchField()->setText("zzzqqq");
+          pump();
+          if (!sw.searchResultTitles().isEmpty()) fail("settings: nonsense search returned results");
+          sw.searchField()->clear();
+          // Toggles persist through ThemeManager.
+          auto* page = sw.currentPage();
+          auto* dnd = page->findChild<SettingsToggle*>("dndToggle");
+          if (dnd == nullptr) fail("settings: no DND toggle");
+          else {
+            dnd->setChecked(true);
+            if (context.themes().config().getString("notify.dnd") != "1") fail("settings: DND did not persist");
+            dnd->setChecked(false);
+          }
+          sw.navigateTo("personalization.taskbar");
+          pump();
+          if (auto* fmt = sw.currentPage()->findChild<SettingsDropdown*>("clockFormat")) {
+            fmt->setCurrentIndex(fmt->findData("24"));
+            pump();
+            if (context.themes().config().getString("clock.format") != "24" || shell.taskbar()->clockText().contains("M")) fail("settings: 24-hour clock did not apply to the taskbar");
+          } else fail("settings: no clock format control");
+          sw.navigateTo("personalization.colors");
+          if (auto* dark = sw.currentPage()->findChild<SettingsToggle*>("darkToggle")) {
+            const bool was = dark->isChecked();
+            dark->setChecked(!was);
+            if ((context.themes().theme().mode == screw::desktop::ThemeMode::Dark) == was) fail("settings: dark mode toggle did not change the theme");
+            dark->setChecked(was);
+          } else fail("settings: no dark toggle");
+          // Destructive actions ask first; declining changes nothing.
+          int asked = 0;
+          SettingsDialog::autoAnswer = [&](const QString&, const QString&) { ++asked; return false; };
+          sw.navigateTo("system.notifications");
+          int cleared = 0;
+          QObject::connect(&context, &screw::shell::ShellContext::notificationsClearRequested, [&] { ++cleared; });
+          if (auto* b = sw.currentPage()->findChild<QPushButton*>("clearNotifications")) b->click();
+          SettingsDialog::autoAnswer = nullptr;
+          if (asked != 1 || cleared != 0) fail("settings: Clear all must ask first and do nothing when declined");
+          std::cout << "settings: " << npages << " pages open, search/back/forward/toggles ok (dialogs asked=" << asked << ", cleared=" << cleared << ")\n";
+          const QPixmap shotp = sw.grab();
+          shotp.save(tmp + "/settings.png");
+        }
         // Closing a window removes its frame and taskbar button.
         {
           const auto ids = context.windows().windowsOfApp("org.screwos.calculator");

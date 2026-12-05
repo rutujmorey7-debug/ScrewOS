@@ -346,6 +346,16 @@ Taskbar::Taskbar(ShellContext& context, QWidget* parent) : QWidget(parent), ctx_
   connect(bat_, &QAbstractButton::clicked, this, [this] { toggleFlyout("quick", bat_); });
   connect(volume_, &VolumeControl::changed, this, [this] { updateTray(); });
 
+  connect(&ctx_.themes(), &ThemeManager::settingChanged, this, [this](const QString& key) {
+    if (key == "clipboard.enabled") clipboard_->setEnabled(ctx_.themes().config().getString("clipboard.enabled") != "0");
+    else if (key == "clipboard.max") clipboard_->setMaxEntries(static_cast<int>(ctx_.themes().config().getInt("clipboard.max", 25)));
+    else if (key == "taskbar.locked") setLocked(ctx_.themes().config().getString("taskbar.locked") == "1");
+    if (key == "clock.format" || key.startsWith("taskbar.show.")) {
+      updateTray();
+      layoutItems();
+    }
+  });
+  connect(&ctx_, &ShellContext::clipboardClearRequested, clipboard_, &ClipboardHistory::clear);
   timer_ = new QTimer(this);
   connect(timer_, &QTimer::timeout, this, [this] { updateTray(); });
   timer_->start(5000);  // clock and sysfs reads are cheap; 5 s keeps the minute display accurate enough
@@ -388,8 +398,11 @@ void Taskbar::layoutItems() {
   int x = kMargin;
   start_->move(x, y);
   x += kItemW + kGap;
-  search_->move(x, y);
-  x += kItemW + kGap + 4;
+  if (!search_->isHidden()) {
+    search_->move(x, y);
+    x += kItemW + kGap;
+  }
+  x += 4;
   for (AppItem& it : apps_) {
     it.button->move(x, y);
     x += kItemW + kGap;
@@ -402,6 +415,10 @@ void Taskbar::layoutItems() {
     t->move(r, (height() - t->height()) / 2);
     r -= 2;
   }
+}
+
+bool Taskbar::showItem(const char* name) const {
+  return ctx_.themes().config().getString(std::string("taskbar.show.") + name) != "0";  // shown unless the user hid it
 }
 
 void Taskbar::updateTray() {
@@ -447,6 +464,13 @@ void Taskbar::updateTray() {
   } else {
     bat_->hide();
   }
+  // User choices: hide individual indicators and buttons (does not stop the underlying feature).
+  if (!showItem("network")) net_->hide();
+  if (!showItem("volume")) snd_->hide();
+  if (!showItem("battery")) bat_->hide();
+  notify_->setVisible(showItem("notifications"));
+  clip_->setVisible(showItem("clipboard"));
+  search_->setVisible(showItem("search"));
   layoutItems();
 }
 

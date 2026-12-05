@@ -75,7 +75,18 @@ QStringList ThemeManager::dockPinned() const {
 
 bool ThemeManager::setSetting(const std::string& key, const std::string& value) {
   if (!config_.set(key, value).isOk()) return false;
-  return save();
+  const bool saved = save();
+  emit settingChanged(QString::fromStdString(key));
+  return saved;
+}
+
+bool ThemeManager::setDarkMode(bool dark) {
+  if ((theme_.mode == desktop::ThemeMode::Dark) == dark) return true;
+  desktop::Theme t;
+  if (!desktop::themePreset(dark ? "classic-dark" : "classic", t)) return false;
+  t.wallpaper = theme_.wallpaper;
+  t.reducedGraphics = theme_.reducedGraphics;
+  return setTheme(t);
 }
 
 bool ThemeManager::setDockPinned(const QStringList& ids) {

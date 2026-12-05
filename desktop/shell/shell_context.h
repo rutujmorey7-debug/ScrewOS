@@ -43,6 +43,9 @@ class ShellContext : public QObject {
   void openRequested(const QString& appId, const QString& argument);
   void quitRequested();
   void notify(const QString& title, const QString& body);
+  /// Settings asks the shell to forget notification history / clipboard history.
+  void notificationsClearRequested();
+  void clipboardClearRequested();
 
  private:
   ThemeManager& themes_;

@@ -133,6 +133,7 @@ ShellWindow::ShellWindow(ShellContext& context, QWidget* parent) : QWidget(paren
   connect(taskbar_, &Taskbar::launchRequested, this, [this](const QString& id) { openApp(id); });
   connect(taskbar_, &Taskbar::appContextMenu, this, [this](const QString& id, const QPoint& p) { showAppMenu(id, p); });
   notifications_ = new NotificationModel(this);
+  connect(&ctx_, &ShellContext::notificationsClearRequested, notifications_, &NotificationModel::clear);
   connect(notifications_, &NotificationModel::changed, this, [this] { taskbar_->setNotificationCount(notifications_->count()); });
   center_ = new NotificationCenter(*notifications_, ctx_, this);
   connect(taskbar_, &Taskbar::notificationsClicked, this, [this] {
@@ -537,7 +538,7 @@ void ShellWindow::showNotification(const QString& title, const QString& body, co
   toast_->move(width() - toast_->width() - 8, height() - taskbar_->height() - toast_->height() - 8);
   toast_->raise();
   toast_->show();
-  toastTimer_->start(4500);
+  toastTimer_->start(static_cast<int>(std::clamp<std::int64_t>(ctx_.themes().config().getInt("notify.timeout", 5), 2, 30)) * 1000);
 }
 
 void ShellWindow::installShortcuts() {

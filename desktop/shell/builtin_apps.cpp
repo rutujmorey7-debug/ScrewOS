@@ -1,4 +1,5 @@
 #include "builtin_apps.h"
+#include "settings/settings_window.h"
 #include "ai_window.h"
 #include "classic_apps.h"
 
@@ -515,13 +516,10 @@ void registerBuiltinApps(ShellContext& ctx) {
     a.id = "org.screwos.settings";
     a.name = "Settings";
     a.glyph = "S";
-    a.defaultSize = {760, 560};
+    a.defaultSize = {1000, 660};
+    a.minimumSize = {720, 480};
     a.singleInstance = true;
-    a.create = [](ShellContext& c) -> QWidget* {
-      auto* w = new controlcenter::MainWindow(c.themes().config(), c.themes().configPath());
-      w->setStyleSheet(QString());  // use the desktop's style, not the standalone one
-      return w;
-    };
+    a.create = [](ShellContext& c) -> QWidget* { return new settings::SettingsWindow(c); };
     reg.add(a);
   }
   {

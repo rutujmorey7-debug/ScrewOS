@@ -38,6 +38,8 @@ class ThemeManager : public QObject {
   bool setDockPinned(const QStringList& ids);
   /// Persists one arbitrary setting (for shell features such as the AI panel). Does not touch the theme.
   bool setSetting(const std::string& key, const std::string& value);
+  /// Light/dark switch that keeps the wallpaper and low-end mode.
+  bool setDarkMode(bool dark);
 
   /// Duration for window/dock effects honouring the animation settings; 0 = do not animate.
   int animationMs(double baseMs) const;
@@ -46,6 +48,7 @@ class ThemeManager : public QObject {
 
  signals:
   void themeChanged();
+  void settingChanged(const QString& key);  ///< After setSetting() succeeded (not emitted for theme changes).
   void motionChanged();
 
  private:
