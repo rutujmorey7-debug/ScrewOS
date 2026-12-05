@@ -53,6 +53,21 @@ taskbar (`taskbar.locked`, blocks pin changes), Restart taskbar (closes flyouts,
 Middle-click an app button closes its active window. Auto-hide and position choices are not implemented yet.
 Tests: `test_notification_model`, smoke (center, dismiss/clear, DND, Show desktop, lock, middle-click, clock format).
 
+**Search** (magnifier button, Meta+S, or just type in the Start menu): results grouped into Apps, Settings, Commands,
+Recent and Files; Up/Down move the selection, Enter opens, Esc closes. Apps come from the registry and ScrewAppFS;
+Settings are Appearance/Applications/Control Center/System information (also found by keywords such as "wallpaper");
+Commands are a fixed list (shut down, restart, exit, show desktop, dark mode, Do not disturb, Quick settings,
+notifications, clipboard). **Typed text is only matched against these lists - it is never run as a command.** Files are
+searched by name under your home folder, in small slices on the UI thread (depth <= 5, <= 3000 folders, 8 results, hidden
+entries and symlinks skipped); Recent reads `~/.local/share/recently-used.xbel`. Files open in Notepad (text), Paint
+(images) or File Explorer (folders, and the containing folder for other types). No file-content search yet.
+**Clipboard history** (tray icon or Meta+V): recent copied text, search, copy again, remove, clear, on/off
+(`clipboard.enabled`, `clipboard.max`). In memory only, text only, never saved to disk; password-manager copies
+(`x-kde-passwordManagerHint`) and password-like tokens are skipped. On Wayland a normal app only sees clipboard changes
+while it has focus, so copies made in other windows can be missed without compositor support; this is untested on a real
+Wayland session.
+Tests: `test_search_engine`, `test_clipboard_history`, smoke (grouped search, arrow keys, commands, file open, clipboard).
+
 Not done: window previews, drag-and-drop pinning, auto-hide, other positions, Bluetooth/brightness/clipboard widgets,
 Quick Settings, weather, notification center (the bell still opens the simple history menu).
 Tests: `test_volume_control` (parsers + fake wpctl/amixer scripts) and the offscreen smoke test, which drives the real

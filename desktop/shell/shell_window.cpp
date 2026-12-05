@@ -121,6 +121,15 @@ ShellWindow::ShellWindow(ShellContext& context, QWidget* parent) : QWidget(paren
     }
     showStartMenu();
   });
+  connect(taskbar_, &Taskbar::searchClicked, this, [this] {
+    if (startMenu_->isVisible() || startMenu_->justClosed()) {
+      startMenu_->close();
+      return;
+    }
+    showStartMenu();
+  });
+  connect(startMenu_, &StartMenu::commandRequested, this, [this](const QString& id) { runCommand(id); });
+  connect(startMenu_, &StartMenu::pathRequested, this, [this](const QString& path, bool isDir) { openPath(path, isDir); });
   connect(taskbar_, &Taskbar::launchRequested, this, [this](const QString& id) { openApp(id); });
   connect(taskbar_, &Taskbar::appContextMenu, this, [this](const QString& id, const QPoint& p) { showAppMenu(id, p); });
   notifications_ = new NotificationModel(this);
@@ -408,6 +417,46 @@ QStringList ShellWindow::notificationHistory() const {
 
 bool ShellWindow::taskbarLocked() const { return ctx_.themes().config().getString("taskbar.locked") == "1"; }
 
+void ShellWindow::runCommand(const QString& id) {
+  // Only fixed command ids from the search engine are accepted; anything else is ignored.
+  if (id == "cmd:shutdown") requestPower(PowerAction::ShutDown);
+  else if (id == "cmd:restart") requestPower(PowerAction::Restart);
+  else if (id == "cmd:exit") requestPower(PowerAction::ExitDesktop);
+  else if (id == "cmd:showdesktop") showDesktop();
+  else if (id == "cmd:quicksettings") taskbar_->openFlyout("quick");
+  else if (id == "cmd:clipboard") taskbar_->openFlyout("clipboard");
+  else if (id == "cmd:notifications") showNotificationCenter();
+  else if (id == "cmd:dnd") ctx_.themes().setSetting("notify.dnd", ctx_.themes().config().getString("notify.dnd") == "1" ? "0" : "1");
+  else if (id == "cmd:darkmode") {
+    const bool toDark = ctx_.themes().theme().mode != desktop::ThemeMode::Dark;
+    desktop::Theme t;
+    if (desktop::themePreset(toDark ? "classic-dark" : "classic", t)) {
+      const desktop::Theme cur = ctx_.themes().theme();
+      t.wallpaper = cur.wallpaper;
+      t.reducedGraphics = cur.reducedGraphics;
+      ctx_.themes().setTheme(t);
+    }
+  }
+}
+
+void ShellWindow::openPath(const QString& path, bool isDir) {
+  const QFileInfo fi(path);
+  if (!fi.exists()) {
+    showNotification("Not found", path);
+    return;
+  }
+  if (isDir || fi.isDir()) {
+    openApp("org.screwos.explorer", path);
+    return;
+  }
+  const QString ext = fi.suffix().toLower();
+  static const QStringList text = {"txt", "md", "log", "conf", "cfg", "ini", "json", "xml", "csv", "cpp", "h", "c", "py", "sh", "cmake", "yml", "yaml", "html", "css", "js", "toml"};
+  static const QStringList images = {"png", "bmp", "jpg", "jpeg", "ppm"};
+  if (text.contains(ext) || (ext.isEmpty() && fi.size() < 1024 * 1024)) openApp("org.screwos.notepad", path);
+  else if (images.contains(ext)) openApp("org.screwos.paint", path);
+  else openApp("org.screwos.explorer", fi.absolutePath());  // no viewer for this type: show where it is
+}
+
 void ShellWindow::showDesktop() {
   auto& wm = ctx_.windows();
   std::vector<WindowId> toHide;
@@ -506,6 +555,8 @@ void ShellWindow::installShortcuts() {
   };
   add(QKeySequence(Qt::CTRL | Qt::Key_Escape), toggleStart);
   add(QKeySequence(Qt::Key_Meta), toggleStart);
+  add(QKeySequence(Qt::META | Qt::Key_S), [this] { showStartMenu(); });
+  add(QKeySequence(Qt::META | Qt::Key_V), [this] { taskbar_->openFlyout("clipboard"); });
   add(QKeySequence(Qt::META | Qt::Key_D), [this] { showDesktop(); });
   add(QKeySequence(Qt::META | Qt::Key_N), [this] {
     if (center_->isVisible()) center_->close();

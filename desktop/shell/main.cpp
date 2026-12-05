@@ -15,6 +15,10 @@
 #include <QPixmap>
 #include <QAbstractButton>
 #include <QLineEdit>
+#include <QRegularExpression>
+#include <QTemporaryDir>
+#include <QGuiApplication>
+#include <QClipboard>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QStyleFactory>
@@ -31,6 +35,7 @@
 #include "shell_window.h"
 #include "flyout.h"
 #include "notification_center.h"
+#include "clipboard_history.h"
 #include "notification_model.h"
 #include "start_menu.h"
 #include "taskbar.h"
@@ -195,7 +200,9 @@ int main(int argc, char** argv) {
           auto* tb = shell.taskbar();
           const QString shots = qEnvironmentVariable("SCREW_SMOKE_SHOTS");
           auto snap = [&](const char* name) {
-            if (!shots.isEmpty()) shell.grab().save(shots + "/" + name + ".png");
+            if (shots.isEmpty()) return;
+            for (int i = 0; i < 3; ++i) QCoreApplication::processEvents();
+            shell.grab().save(shots + "/" + name + ".png");
           };
           auto pump = [] { QCoreApplication::processEvents(); };
           auto key = [](QWidget* w, int k) {
@@ -409,6 +416,87 @@ int main(int argc, char** argv) {
               if (context.windows().windowsOfApp("org.screwos.settings").size() + 1 != before) fail("middle-click did not close the app's window");
             } else fail("no Settings button for the middle-click test");
             QObject::disconnect(conn);
+          }
+          // Global search: grouped results, keyboard navigation, fixed commands, opening files.
+          {
+            shell.showStartMenu();
+            sm->searchField()->setText("dark");
+            pump();
+            if (!sm->resultIds().contains("cmd:darkmode") || !sm->resultCategories().contains("Commands")) fail("search 'dark' did not offer the dark mode command");
+            snap("search-commands");
+            const int idx = static_cast<int>(sm->resultIds().indexOf("cmd:darkmode"));
+            while (sm->selectedIndex() != idx) {
+              key(sm->searchField(), Qt::Key_Down);
+              if (sm->selectedIndex() == 0) break;
+            }
+            if (sm->selectedIndex() != idx) fail("arrow keys did not reach the command");
+            const auto modeBefore = context.themes().theme().mode;
+            key(sm->searchField(), Qt::Key_Return);
+            pump();
+            if (context.themes().theme().mode == modeBefore) fail("Enter on a command result did not run it");
+            shell.runCommand("cmd:darkmode");
+            if (context.themes().theme().mode != modeBefore) fail("running the command again did not switch back");
+            shell.runCommand("cmd:rm -rf /");  // unknown ids are ignored
+            shell.showStartMenu();
+            sm->searchField()->setText("a");
+            pump();
+            if (sm->resultIds().size() > 1) {
+              key(sm->searchField(), Qt::Key_Down);
+              if (sm->selectedIndex() != 1) fail("Down arrow did not move the selection");
+              key(sm->searchField(), Qt::Key_Up);
+              if (sm->selectedIndex() != 0) fail("Up arrow did not move the selection back");
+            }
+            key(sm->searchField(), Qt::Key_Escape);
+            if (sm->isVisible()) fail("Escape did not close search");
+            // A file result opens in the matching app; a missing path is reported, not opened.
+            QTemporaryDir tmp;
+            const QString note = tmp.path() + "/search-note.txt";
+            { QFile f(note); f.open(QIODevice::WriteOnly); f.write("hello from search"); }
+            const auto histBefore = shell.notifications()->count();
+            shell.openPath(note, false);
+            pump();
+            if (context.windows().windowsOfApp("org.screwos.notepad").empty()) fail("opening a .txt search result did not open Notepad");
+            shell.openPath(tmp.path() + "/missing.txt", false);
+            if (shell.notifications()->count() != histBefore + 1) fail("opening a missing file was not reported");
+          }
+          // Clipboard history: records copies, skips password-like text, copy again, clear.
+          {
+            auto* ch = tb->clipboardHistory();
+            ch->clear();
+            QGuiApplication::clipboard()->setText("smoke clipboard text");
+            pump();
+            QGuiApplication::clipboard()->setText("Tr0ub4dor&3xYz!");
+            pump();
+            if (ch->entries().size() != 1 || ch->entries().first().text != "smoke clipboard text") fail("clipboard history did not record exactly the non-sensitive copy");
+            tb->openFlyout("clipboard");
+            pump();
+            auto* cf = tb->activeFlyout();
+            if (cf == nullptr) fail("clipboard flyout did not open");
+            else {
+              snap("clipboard");
+              QGuiApplication::clipboard()->setText("something else");
+              pump();
+              tb->closeFlyout();
+              tb->openFlyout("clipboard");
+              pump();
+              cf = tb->activeFlyout();
+              if (auto* b = cf->findChild<QPushButton*>("clip:1")) {
+                b->click();
+                pump();
+                if (QGuiApplication::clipboard()->text() != "smoke clipboard text") fail("copy again did not restore the text");
+              } else fail("clipboard entry button missing");
+              tb->openFlyout("clipboard");
+              pump();
+              cf = tb->activeFlyout();
+              cf->findChild<QLineEdit*>("clipSearch")->setText("zzz-no-match");
+              pump();
+              for (auto* b : cf->findChildren<QPushButton*>(QRegularExpression("^clip:")))
+                if (b->isVisible()) fail("clipboard search did not filter");
+              cf->findChild<QPushButton*>("clipClear")->click();
+              pump();
+              if (!ch->entries().isEmpty()) fail("clipboard clear did not forget the history");
+              tb->closeFlyout();
+            }
           }
           // Power: the panel opens; actions go through the confirmation path (dry-run here: nothing is executed).
           qputenv("SCREW_POWER_DRY_RUN", "1");

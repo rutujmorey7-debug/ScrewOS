@@ -22,6 +22,7 @@ class ShellContext;
 class TrayButton;
 class VolumeControl;
 class SystemControls;
+class ClipboardHistory;
 
 /// The bottom taskbar (Windows 11 inspired): Start button on the left, pinned and running applications as icon buttons
 /// (one per application; several windows of an app share a button), and on the right Wi-Fi/network, volume, battery,
@@ -54,6 +55,7 @@ class Taskbar : public QWidget {
   QAbstractButton* startButton() const noexcept;
   VolumeControl* volume() const noexcept { return volume_; }
   SystemControls* controls() const noexcept { return controls_; }
+  ClipboardHistory* clipboardHistory() const noexcept { return clipboard_; }
   /// Opens a flyout from code (used by tests and shortcuts): "network", "volume" or "calendar".
   void openFlyout(const QString& which);
   Flyout* activeFlyout() const noexcept { return flyout_; }
@@ -65,6 +67,7 @@ class Taskbar : public QWidget {
 
  signals:
   void startClicked();
+  void searchClicked();
   void taskClicked(desktop::WindowId id);      ///< Toggle/focus a window (single-window apps, or the next window of a group).
   void launchRequested(const QString& appId);  ///< A pinned app that is not running was clicked.
   void appContextMenu(const QString& appId, const QPoint& globalPos);
@@ -83,6 +86,7 @@ class Taskbar : public QWidget {
   void appClicked(const QString& appId);
   void openFlyoutImpl(const QString& which, TrayButton* anchor);
   void buildQuickPanel(Flyout* f, QVBoxLayout* col);
+  void buildClipboardPanel(Flyout* f, QVBoxLayout* col);
   void toggleFlyout(const QString& which, TrayButton* anchor);
 
   struct AppItem {
@@ -98,6 +102,9 @@ class Taskbar : public QWidget {
   TrayButton* snd_;
   TrayButton* bat_;
   TrayButton* notify_;
+  TrayButton* clip_;
+  AppButton* search_;
+  ClipboardHistory* clipboard_;
   TrayButton* clock_;
   QTimer* timer_;
   VolumeControl* volume_;

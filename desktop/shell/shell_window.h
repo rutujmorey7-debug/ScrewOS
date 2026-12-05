@@ -55,6 +55,8 @@ class ShellWindow : public QWidget {
   NotificationModel* notifications() const noexcept { return notifications_; }
   NotificationCenter* notificationCenter() const noexcept { return center_; }
   void showNotificationCenter();
+  void runCommand(const QString& commandId);  ///< Fixed commands from search (shutdown, dark mode, ...).
+  void openPath(const QString& path, bool isDir);
   void showDesktop();  ///< Minimizes every window; calling it again restores them.
   bool taskbarLocked() const;
 

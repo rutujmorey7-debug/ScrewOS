@@ -4,8 +4,13 @@
 #include <QStringList>
 #include <vector>
 
-#include "flyout.h"
+#include <vector>
 
+#include "flyout.h"
+#include "search_engine.h"
+
+class QAbstractButton;
+class QScrollArea;
 class QLineEdit;
 class QStackedWidget;
 class QVBoxLayout;
@@ -37,7 +42,11 @@ class StartMenu : public Flyout {
   QString page() const;  ///< "home", "all" or "search".
   QStringList pinnedIds() const;
   QStringList allAppIds() const;     ///< Alphabetical, as listed on the All apps page.
-  QStringList resultIds() const;     ///< Matches of the current search text.
+  QStringList resultIds() const;     ///< Ids of the current search results, in display order.
+  QStringList resultCategories() const;
+  int selectedIndex() const noexcept { return selected_; }
+  void moveSelection(int delta);     ///< Up/Down arrows in the search box.
+  void activateSelected();           ///< Enter in the search box.
   QString userDisplayName() const { return userName_; }
   bool powerPanelVisible() const;
   QLineEdit* searchField() const noexcept { return search_; }
@@ -50,8 +59,16 @@ class StartMenu : public Flyout {
  signals:
   void appRequested(const QString& appId);
   void powerRequested(const QString& action);  ///< "exit", "restart" or "shutdown".
+  void commandRequested(const QString& commandId);  ///< A fixed command such as "cmd:darkmode".
+  void pathRequested(const QString& path, bool isDir);  ///< A file or folder search result.
+
+ protected:
+  bool eventFilter(QObject* watched, QEvent* e) override;
 
  private:
+  void sortResults();
+  void renderResults();
+  void activate(const SearchResult& r);
   void loadEntries();
   void rebuildPinned();
   void rebuildAll();
@@ -71,7 +88,11 @@ class StartMenu : public Flyout {
   QWidget* resultsHost_;
   QVBoxLayout* resultsCol_;
   QWidget* powerPanel_;
-  QStringList results_;
+  std::vector<SearchResult> results_;
+  std::vector<QAbstractButton*> rows_;
+  int selected_ = 0;
+  FileSearch* files_ = nullptr;
+  QScrollArea* resultsScroll_ = nullptr;
   QString userName_;
 };
 

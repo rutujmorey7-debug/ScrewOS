@@ -28,7 +28,10 @@
 #include "shell_context.h"
 #include "shell_style.h"
 #include "system_controls.h"
+#include "clipboard_history.h"
 #include "volume_control.h"
+#include <QClipboard>
+#include <QGuiApplication>
 #include "screw/desktop/theme.h"
 #include "theme_manager.h"
 #include <QStackedWidget>
@@ -55,7 +58,7 @@ QString appDisplayName(ShellContext& ctx, const QString& appId, const QString& f
 /// Start button, pinned/running application button: a rounded hover plate, an icon tile and a state indicator.
 class AppButton : public QAbstractButton {
  public:
-  enum class Kind { Start, App };
+  enum class Kind { Start, Search, App };
   explicit AppButton(Kind kind, QWidget* parent) : QAbstractButton(parent), kind_(kind) {
     setFocusPolicy(Qt::NoFocus);
     setContextMenuPolicy(Qt::CustomContextMenu);
@@ -93,6 +96,13 @@ class AppButton : public QAbstractButton {
     p.setPen(Qt::NoPen);
     p.drawRoundedRect(plate, style::kItemRadius, style::kItemRadius);
     const QPointF c = rect().center() - QPointF(0, kind_ == Kind::App ? 1.5 : 0);
+    if (kind_ == Kind::Search) {
+      p.setPen(QPen(style::text(), 1.8, Qt::SolidLine, Qt::RoundCap));
+      p.setBrush(Qt::NoBrush);
+      p.drawEllipse(QPointF(c.x() - 2, c.y() - 2), 6, 6);
+      p.drawLine(QPointF(c.x() + 2.5, c.y() + 2.5), QPointF(c.x() + 8, c.y() + 8));
+      return;
+    }
     if (kind_ == Kind::Start) {
       // Four calm squares, the usual Start mark.
       const qreal s = 7, g = 2;
@@ -138,7 +148,7 @@ class AppButton : public QAbstractButton {
 /// Tray indicator (network, volume, battery, notifications) or the clock: painted, no text widgets, no images.
 class TrayButton : public QAbstractButton {
  public:
-  enum class Icon { Network, Volume, Battery, Bell, Clock };
+  enum class Icon { Network, Volume, Battery, Bell, Clipboard, Clock };
   TrayButton(Icon icon, QWidget* parent) : QAbstractButton(parent), icon_(icon) {
     setFocusPolicy(Qt::NoFocus);
     setCursor(Qt::PointingHandCursor);
@@ -196,6 +206,12 @@ class TrayButton : public QAbstractButton {
       case Icon::Volume: paintVolume(p, c, pen); break;
       case Icon::Battery: paintBattery(p, c, pen); break;
       case Icon::Bell: paintBell(p, c, pen); break;
+      case Icon::Clipboard:
+        p.drawRoundedRect(QRectF(c.x() - 6, c.y() - 7, 12, 15), 2, 2);
+        p.drawRect(QRectF(c.x() - 3, c.y() - 9, 6, 4));
+        p.drawLine(QPointF(c.x() - 3, c.y() - 1), QPointF(c.x() + 3, c.y() - 1));
+        p.drawLine(QPointF(c.x() - 3, c.y() + 3), QPointF(c.x() + 3, c.y() + 3));
+        break;
       case Icon::Clock: {
         p.setFont(style::uiFont(9));
         const QRect r = rect().adjusted(4, 4, -4, -4);
@@ -311,6 +327,16 @@ Taskbar::Taskbar(ShellContext& context, QWidget* parent) : QWidget(parent), ctx_
   snd_ = new TrayButton(TrayButton::Icon::Volume, this);
   bat_ = new TrayButton(TrayButton::Icon::Battery, this);
   notify_ = new TrayButton(TrayButton::Icon::Bell, this);
+  clip_ = new TrayButton(TrayButton::Icon::Clipboard, this);
+  clip_->setToolTip("Clipboard history (Meta+V)");
+  connect(clip_, &QAbstractButton::clicked, this, [this] { toggleFlyout("clipboard", clip_); });
+  search_ = new AppButton(AppButton::Kind::Search, this);
+  search_->setToolTip("Search (Meta+S)");
+  connect(search_, &QAbstractButton::clicked, this, &Taskbar::searchClicked);
+  clipboard_ = new ClipboardHistory(this);
+  clipboard_->setEnabled(ctx_.themes().config().getString("clipboard.enabled") != "0");
+  if (const int n = static_cast<int>(ctx_.themes().config().getInt("clipboard.max", 25)); n > 0) clipboard_->setMaxEntries(n);
+  if (QGuiApplication::clipboard() != nullptr) clipboard_->attach(QGuiApplication::clipboard());
   clock_ = new TrayButton(TrayButton::Icon::Clock, this);
   notify_->setToolTip("Notifications");
   connect(net_, &QAbstractButton::clicked, this, [this] { toggleFlyout("quick", net_); });
@@ -361,6 +387,8 @@ void Taskbar::layoutItems() {
   const int y = (height() - kItemH) / 2;
   int x = kMargin;
   start_->move(x, y);
+  x += kItemW + kGap;
+  search_->move(x, y);
   x += kItemW + kGap + 4;
   for (AppItem& it : apps_) {
     it.button->move(x, y);
@@ -368,7 +396,7 @@ void Taskbar::layoutItems() {
   }
   // Tray, right to left.
   int r = width() - kMargin;
-  for (TrayButton* t : {clock_, notify_, bat_, snd_, net_}) {
+  for (TrayButton* t : {clock_, notify_, bat_, snd_, net_, clip_}) {
     if (t->isHidden()) continue;
     r -= t->width();
     t->move(r, (height() - t->height()) / 2);
@@ -567,6 +595,10 @@ void Taskbar::closeFlyout() {
 }
 
 void Taskbar::openFlyout(const QString& which) {
+  if (which == "clipboard") {
+    openFlyoutImpl("clipboard", clip_->isHidden() ? clock_ : clip_);
+    return;
+  }
   const bool quick = which == "network" || which == "volume" || which == "quick";
   TrayButton* a = which == "network" ? net_ : which == "volume" ? snd_ : quick ? net_ : clock_;
   openFlyoutImpl(quick ? "quick" : which, a->isHidden() ? clock_ : a);  // a hidden indicator has no position: anchor to the clock
@@ -597,6 +629,8 @@ void Taskbar::openFlyoutImpl(const QString& which, TrayButton* anchor) {
   };
   if (which == "quick") {
     buildQuickPanel(f, col);
+  } else if (which == "clipboard") {
+    buildClipboardPanel(f, col);
   } else {
     f->setFixedWidth(300);
     title(QDate::currentDate().toString("dddd, d MMMM yyyy"));
@@ -686,6 +720,98 @@ void Taskbar::openFlyoutImpl(const QString& which, TrayButton* anchor) {
   f->openAbove(QRect(anchor->mapTo(shell, QPoint(0, 0)), anchor->size()), true);
 }
 
+
+void Taskbar::buildClipboardPanel(Flyout* f, QVBoxLayout* col) {
+  f->setFixedWidth(360);
+  col->setSpacing(8);
+  auto* head = new QHBoxLayout();
+  auto* title = new QLabel("Clipboard", f);
+  title->setFont(style::uiFont(11, true));
+  auto* enable = new QPushButton(f);
+  enable->setObjectName("clipEnable");
+  enable->setCheckable(true);
+  auto* clear = new QPushButton("Clear all", f);
+  clear->setObjectName("clipClear");
+  head->addWidget(title);
+  head->addStretch(1);
+  head->addWidget(enable);
+  head->addWidget(clear);
+  col->addLayout(head);
+  auto* find = new QLineEdit(f);
+  find->setObjectName("clipSearch");
+  find->setPlaceholderText("Search clipboard history");
+  find->setClearButtonEnabled(true);
+  col->addWidget(find);
+  auto* area = new QScrollArea(f);
+  area->setWidgetResizable(true);
+  area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  area->setFixedHeight(280);
+  area->viewport()->setAutoFillBackground(false);
+  auto* host = new QWidget();
+  auto* list = new QVBoxLayout(host);
+  list->setContentsMargins(0, 0, 4, 0);
+  list->setSpacing(2);
+  area->setWidget(host);
+  col->addWidget(area);
+  auto* note = new QLabel("Text only. Kept in memory on this computer and forgotten when the desktop restarts. Password-manager copies and password-like text are not recorded.", f);
+  note->setObjectName("muted");
+  note->setWordWrap(true);
+  col->addWidget(note);
+
+  ClipboardHistory* h = clipboard_;
+  auto rebuild = [h, host, list, find, enable, this] {
+    {
+      QSignalBlocker b(enable);
+      enable->setChecked(h->enabled());
+      enable->setText(h->enabled() ? "Recording: on" : "Recording: off");
+    }
+    while (QLayoutItem* it = list->takeAt(0)) {
+      if (QWidget* w = it->widget()) {
+        w->hide();
+        w->deleteLater();
+      }
+      delete it;
+    }
+    const QList<int> hits = h->search(find->text());
+    if (hits.isEmpty()) {
+      auto* l = new QLabel(h->entries().isEmpty() ? (h->enabled() ? "Nothing copied yet." : "Clipboard history is off.") : "No matches.", host);
+      l->setObjectName("muted");
+      l->setContentsMargins(4, 8, 0, 0);
+      list->addWidget(l);
+    }
+    for (const int idx : hits) {
+      auto* row = new QWidget(host);
+      auto* rl = new QHBoxLayout(row);
+      rl->setContentsMargins(0, 0, 0, 0);
+      rl->setSpacing(2);
+      auto* b = new QPushButton(ClipboardHistory::preview(h->entries()[idx].text, 46), row);
+      b->setObjectName(QString("clip:%1").arg(idx));
+      b->setToolTip("Copy again\n\n" + h->entries()[idx].text.left(300));
+      auto* x = new QPushButton("x", row);
+      x->setObjectName("clipRemove");
+      x->setFixedWidth(28);
+      x->setStyleSheet("text-align:center;padding:6px 0;");
+      QObject::connect(b, &QPushButton::clicked, b, [h, idx, this] {
+        h->copyAgain(idx);
+        closeFlyout();
+      });
+      QObject::connect(x, &QPushButton::clicked, x, [h, idx] { h->remove(idx); });
+      rl->addWidget(b, 1);
+      rl->addWidget(x);
+      list->addWidget(row);
+    }
+    list->addStretch(1);
+  };
+  rebuild();
+  connect(h, &ClipboardHistory::changed, f, rebuild);
+  connect(find, &QLineEdit::textChanged, f, [rebuild](const QString&) { rebuild(); });
+  connect(clear, &QPushButton::clicked, f, [h] { h->clear(); });
+  connect(enable, &QPushButton::clicked, f, [this, h] {
+    h->setEnabled(!h->enabled());
+    ctx_.themes().setSetting("clipboard.enabled", h->enabled() ? "1" : "0");
+  });
+  find->setFocus();
+}
 
 void Taskbar::buildQuickPanel(Flyout* f, QVBoxLayout* col) {
   f->setFixedWidth(360);

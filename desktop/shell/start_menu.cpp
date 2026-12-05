@@ -4,6 +4,7 @@
 #include <unistd.h>
 
 #include <QAbstractButton>
+#include <QDir>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -20,6 +21,7 @@
 #include "app_registry.h"
 #include "pinning.h"
 #include "screw/appfs/screw_appfs.h"
+#include "search_engine.h"
 #include "shell_context.h"
 #include "shell_style.h"
 
@@ -41,6 +43,14 @@ class EntryButton : public QAbstractButton {
     else setFixedHeight(44);
   }
   QSize sizeHint() const override { return tile_ ? QSize(116, 86) : QSize(200, 44); }
+  void setSubtitle(const QString& s) {
+    subtitle_ = s;
+    if (!tile_ && !s.isEmpty()) setFixedHeight(48);
+  }
+  void setSelectedRow(bool on) {
+    selected_ = on;
+    update();
+  }
 
  protected:
   void paintEvent(QPaintEvent*) override {
@@ -48,7 +58,7 @@ class EntryButton : public QAbstractButton {
     p.setRenderHint(QPainter::Antialiasing);
     p.setPen(Qt::NoPen);
     if (isDown()) p.setBrush(style::pressed());
-    else if (underMouse()) p.setBrush(style::hover());
+    else if (underMouse() || selected_) p.setBrush(selected_ ? style::pressed() : style::hover());
     else p.setBrush(Qt::NoBrush);
     p.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), style::kItemRadius, style::kItemRadius);
     const QRectF t = tile_ ? QRectF(width() / 2.0 - 16, 12, 32, 32) : QRectF(10, (height() - 30) / 2.0, 30, 30);
@@ -63,7 +73,14 @@ class EntryButton : public QAbstractButton {
       const QRect r(4, 52, width() - 8, 28);
       p.drawText(r, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap, p.fontMetrics().elidedText(name_, Qt::ElideRight, r.width() * 2 - 8));
     } else {
-      p.drawText(QRect(50, 0, width() - 58, height()), Qt::AlignVCenter | Qt::AlignLeft, p.fontMetrics().elidedText(name_, Qt::ElideRight, width() - 58));
+      if (subtitle_.isEmpty()) {
+        p.drawText(QRect(50, 0, width() - 58, height()), Qt::AlignVCenter | Qt::AlignLeft, p.fontMetrics().elidedText(name_, Qt::ElideRight, width() - 58));
+      } else {
+        p.drawText(QRect(50, 5, width() - 58, 20), Qt::AlignVCenter | Qt::AlignLeft, p.fontMetrics().elidedText(name_, Qt::ElideRight, width() - 58));
+        p.setPen(style::muted());
+        p.setFont(style::uiFont(8));
+        p.drawText(QRect(50, 25, width() - 58, 18), Qt::AlignVCenter | Qt::AlignLeft, p.fontMetrics().elidedText(subtitle_, Qt::ElideMiddle, width() - 58));
+      }
     }
   }
   void enterEvent(QEnterEvent*) override { update(); }
@@ -71,8 +88,9 @@ class EntryButton : public QAbstractButton {
 
  private:
   bool tile_;
-  QString name_, glyph_;
+  QString name_, glyph_, subtitle_;
   QColor color_;
+  bool selected_ = false;
 };
 
 QString currentUserName(QString* login) {
@@ -109,12 +127,24 @@ StartMenu::StartMenu(ShellContext& context, QWidget* shell) : Flyout(shell, cont
 
   search_ = new QLineEdit(this);
   search_->setObjectName("startSearch");
-  search_->setPlaceholderText("Search apps");
+  search_->setPlaceholderText("Search apps, settings, files");
   search_->setClearButtonEnabled(true);
   col->addWidget(search_);
   connect(search_, &QLineEdit::textChanged, this, [this](const QString& t) { search(t); });
-  connect(search_, &QLineEdit::returnPressed, this, [this] {
-    if (!results_.isEmpty()) launch(results_.first());
+  connect(search_, &QLineEdit::returnPressed, this, [this] { activateSelected(); });
+  search_->installEventFilter(this);
+  files_ = new FileSearch(this);
+  connect(files_, &FileSearch::found, this, [this](const QList<SearchResult>& batch) {
+    for (const SearchResult& r : batch) {
+      bool dup = false;
+      for (const auto& e : results_) dup |= e.id == r.id;
+      if (!dup) results_.push_back(r);
+    }
+    sortResults();
+    renderResults();
+  });
+  connect(files_, &FileSearch::finished, this, [this] {
+    if (!search_->text().trimmed().isEmpty()) renderResults();
   });
 
   pages_ = new QStackedWidget(this);
@@ -160,6 +190,7 @@ StartMenu::StartMenu(ShellContext& context, QWidget* shell) : Flyout(shell, cont
   };
   auto* allPage = scrollPage(allHost_, allCol_);
   auto* resPage = scrollPage(resultsHost_, resultsCol_);
+  resultsScroll_ = resPage;
   allPage->setObjectName("allAppsPage");
   resPage->setObjectName("searchPage");
 
@@ -286,34 +317,126 @@ void StartMenu::rebuildAll() {
 
 void StartMenu::search(const QString& text) {
   const QString q = text.trimmed();
+  files_->cancel();
+  results_.clear();
+  selected_ = 0;
   if (q.isEmpty()) {
-    results_.clear();
+    renderResults();
     pages_->setCurrentIndex(0);
     return;
   }
+  std::vector<search::AppEntry> apps;
+  for (const Entry& e : entries_) apps.push_back({e.id, e.name});
+  for (const SearchResult& r : search::searchStatic(q, apps)) results_.push_back(r);
+  for (const SearchResult& r : search::searchRecent(q, QDir::homePath() + "/.local/share/recently-used.xbel")) results_.push_back(r);
+  sortResults();
+  renderResults();
+  pages_->setCurrentIndex(2);
+  files_->start(q, {QDir::homePath()});
+}
+
+void StartMenu::sortResults() {
+  std::stable_sort(results_.begin(), results_.end(), [](const SearchResult& a, const SearchResult& b) {
+    if (a.category != b.category) return a.category < b.category;
+    return a.score > b.score;
+  });
+}
+
+void StartMenu::renderResults() {
   clearLayout(resultsCol_);
-  QStringList starts, contains;
-  for (const Entry& e : entries_) {
-    if (e.name.startsWith(q, Qt::CaseInsensitive)) starts << e.id;
-    else if (e.name.contains(q, Qt::CaseInsensitive) || e.id.contains(q, Qt::CaseInsensitive)) contains << e.id;
+  rows_.clear();
+  const QString q = search_->text().trimmed();
+  if (selected_ >= static_cast<int>(results_.size())) selected_ = 0;
+  if (results_.empty() && !q.isEmpty()) {
+    auto* l = new QLabel("No results for \"" + q.toHtmlEscaped() + "\".", resultsHost_);
+    l->setObjectName("muted");
+    l->setContentsMargins(10, 8, 0, 0);
+    l->setObjectName("noResults");
+    resultsCol_->addWidget(l);
   }
-  results_ = starts + contains;
-  for (const QString& id : results_) {
-    const Entry* e = entryFor(id);
-    auto* b = new EntryButton(e->glyph, e->name, false, resultsHost_);
-    b->setObjectName("result:" + id);
-    connect(b, &QAbstractButton::clicked, this, [this, id] { launch(id); });
-    connect(b, &QWidget::customContextMenuRequested, this, [this, id, b](const QPoint& p) { entryContextMenu(id, b->mapToGlobal(p)); });
+  bool haveCat[5] = {false, false, false, false, false};
+  for (size_t i = 0; i < results_.size(); ++i) {
+    const SearchResult& r = results_[i];
+    const int ci = static_cast<int>(r.category);
+    if (!haveCat[ci]) {
+      haveCat[ci] = true;
+      auto* h = new QLabel(categoryName(r.category), resultsHost_);
+      h->setObjectName("muted");
+      h->setContentsMargins(10, 8, 0, 2);
+      resultsCol_->addWidget(h);
+    }
+    QString glyph;
+    if (r.category == SearchResult::Category::App || r.category == SearchResult::Category::Setting) {
+      if (const Entry* e = entryFor(r.id)) glyph = e->glyph;
+    }
+    if (glyph.isEmpty()) glyph = r.category == SearchResult::Category::Command ? ">" : r.isDir ? "D" : r.category == SearchResult::Category::Setting ? "S" : "F";
+    auto* b = new EntryButton(glyph, r.title, false, resultsHost_);
+    b->setSubtitle(r.subtitle);
+    b->setObjectName("result:" + r.id);
+    b->setSelectedRow(static_cast<int>(i) == selected_);
+    const size_t idx = i;
+    connect(b, &QAbstractButton::clicked, this, [this, idx] {
+      if (idx < results_.size()) activate(results_[idx]);
+    });
+    if (r.category == SearchResult::Category::App) {
+      const QString id = r.id;
+      connect(b, &QWidget::customContextMenuRequested, this, [this, id, b](const QPoint& p) { entryContextMenu(id, b->mapToGlobal(p)); });
+    }
+    rows_.push_back(b);
     resultsCol_->addWidget(b);
   }
-  if (results_.isEmpty()) {
-    auto* l = new QLabel("No apps match \"" + q.toHtmlEscaped() + "\".", resultsHost_);
+  if (!q.isEmpty() && files_->running()) {
+    auto* l = new QLabel("Searching files...", resultsHost_);
     l->setObjectName("muted");
     l->setContentsMargins(10, 8, 0, 0);
     resultsCol_->addWidget(l);
   }
   resultsCol_->addStretch(1);
-  pages_->setCurrentIndex(2);
+}
+
+void StartMenu::moveSelection(int delta) {
+  if (results_.empty()) return;
+  const int n = static_cast<int>(results_.size());
+  selected_ = (selected_ + delta % n + n) % n;
+  for (size_t i = 0; i < rows_.size(); ++i) static_cast<EntryButton*>(rows_[i])->setSelectedRow(static_cast<int>(i) == selected_);
+  if (selected_ >= 0 && selected_ < static_cast<int>(rows_.size())) resultsScroll_->ensureWidgetVisible(rows_[static_cast<size_t>(selected_)]);
+}
+
+void StartMenu::activateSelected() {
+  if (selected_ >= 0 && selected_ < static_cast<int>(results_.size())) activate(results_[static_cast<size_t>(selected_)]);
+}
+
+void StartMenu::activate(const SearchResult& r) {
+  switch (r.category) {
+    case SearchResult::Category::App:
+    case SearchResult::Category::Setting: launch(r.id); break;
+    case SearchResult::Category::Command:
+      close();
+      emit commandRequested(r.id);
+      break;
+    case SearchResult::Category::File:
+    case SearchResult::Category::Recent:
+      close();
+      emit pathRequested(r.id, r.isDir);
+      break;
+  }
+}
+
+bool StartMenu::eventFilter(QObject* watched, QEvent* e) {
+  if (watched == search_ && e->type() == QEvent::KeyPress) {
+    const int k = static_cast<QKeyEvent*>(e)->key();
+    if (pages_->currentIndex() == 2 && (k == Qt::Key_Down || k == Qt::Key_Up)) {
+      moveSelection(k == Qt::Key_Down ? 1 : -1);
+      return true;
+    }
+  }
+  return Flyout::eventFilter(watched, e);
+}
+
+QStringList StartMenu::resultCategories() const {
+  QStringList out;
+  for (const auto& r : results_) out << categoryName(r.category);
+  return out;
 }
 
 void StartMenu::entryContextMenu(const QString& appId, const QPoint& globalPos) {
@@ -377,13 +500,18 @@ QStringList StartMenu::allAppIds() const {
   for (const Entry& e : entries_) out << e.id;
   return out;
 }
-QStringList StartMenu::resultIds() const { return results_; }
+QStringList StartMenu::resultIds() const {
+  QStringList out;
+  for (const auto& r : results_) out << r.id;
+  return out;
+}
 
 void StartMenu::openMenu(const QRect& startRect) {
   loadEntries();
   rebuildPinned();
   rebuildAll();
   showHome();
+  results_.clear();
   powerPanel_->hide();
   setFixedHeight(qMax(320, qMin(620, parentWidget()->height() - style::kBarHeight - 24)));
   openAbove(startRect, false);
