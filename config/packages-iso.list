@@ -29,6 +29,7 @@ rsync
 openssl
 polkitd
 pkexec
+lxqt-policykit
 sudo
 labwc
 xwayland

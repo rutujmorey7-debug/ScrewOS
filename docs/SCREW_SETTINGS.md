@@ -7,8 +7,8 @@ Code: `desktop/shell/settings/`.
 ## Status
 
 Only pages that are fully working are registered; the sidebar never lists an empty page. Pages in the original
-12-category plan that are **not yet built** (and therefore not shown): Display, Sound, Power & Battery, Bluetooth &
-Devices, Network & Internet, Apps, Accounts, Time & Language, Gaming, Accessibility, Privacy & Security,
+12-category plan that are **not yet built** (and therefore not shown): Power & Battery,
+Devices, Network & Internet, Accounts, Time & Language, Gaming, Accessibility, Privacy & Security,
 SCREW OS Update/Recovery, SCREW OS-specific pages, and the remaining System pages. They need real backends
 (wlr-randr, wpctl, nmcli, BlueZ, UPower, apt, Polkit) and are planned for the following phases.
 
@@ -25,6 +25,9 @@ SCREW OS Update/Recovery, SCREW OS-specific pages, and the remaining System page
 | System | Storage | Mounted volumes via QStorageInfo, temp/thumbnail cleanup and Empty Trash (confirmed, bounded to the user's cache dirs, symlinks never followed), large-file scan with "Show in Files" |
 | System | Clipboard | History on/off, history size, clear (asks first) |
 | System | About | OS, kernel, CPU, memory, uptime, host from /etc and /proc; "Unknown" when a source is missing |
+| Apps | Installed apps | freedesktop `.desktop` apps plus SCREW OS apps (not removable). Package uninstall: `dpkg -S` finds the owner, `apt-get -s remove` simulates, protected/system packages and removals pulling in more than 8 others are refused, extra removals are listed in the confirmation, then `pkexec apt-get remove -y`. User launchers in `~/.local/share/applications` can be removed (confirmed) |
+| Apps | Default apps | Web browser, email, text, image, PDF, music, video; written to `~/.config/mimeapps.list` (other content preserved, atomic save); only mime types the chosen app declares are set |
+| Apps | Startup apps | freedesktop autostart: system entries are switched off through a user override (system files untouched), user entries can be added/removed; master switch `startup.run`. labwc ignores XDG autostart, so screw-shell runs the entries itself 2.5 s after start |
 | Personalization | Background, Colors, Themes, Fonts, Start, Taskbar | Wallpaper (validated image), light/dark, accent, low-graphics mode, theme presets, fonts, Start pins, taskbar clock format / tray icon visibility / lock / reset pins |
 
 Home: profile card (from passwd/groups), "Recommended" computed from live state (a volume above 85 %, DND on,
@@ -71,7 +74,7 @@ Shortcuts: Ctrl+F search, Alt+Left / Alt+Right back/forward, Up/Down/Enter/Esc i
 
 All settings go through `ThemeManager` into the user's config file (`~/.config/screw/...`), so they survive restarts and
 are shared with the Appearance app, quick settings and taskbar. Keys: `notify.dnd`, `notify.timeout`, `clipboard.enabled`,
-`clipboard.max`, `clock.format`, `taskbar.locked`, `taskbar.show.<item>`, `dock.pinned`, `start.pinned` plus the theme.
+`clipboard.max`, `clock.format`, `startup.run`, `taskbar.locked`, `taskbar.show.<item>`, `dock.pinned`, `start.pinned` plus the theme.
 `ThemeManager::settingChanged(key)` lets the taskbar react immediately. Privileged/system settings are not used yet; when
 added they will go through Polkit (`pkexec`), never by running the shell as root.
 
@@ -88,3 +91,10 @@ added they will go through Polkit (`pkexec`), never by running the shell as root
   declined confirmations, unmanaged adapter not connectable, no-adapter and not-available states).
 - `screw-shell --smoke` - opens the window, visits every registered page, back/forward, search -> page, toggles persisting,
   24-hour clock reaching the taskbar, declined confirmation changing nothing.
+
+### Apps details and limitations
+
+- Optional Features, Archive Apps, App Execution Aliases, Offline Maps, Advanced App Settings and Lock Screen/Device Usage are not built.
+- ISO: `pkexec` and `lxqt-policykit` are in the package lists and `.bash_profile` starts `lxqt-policykit-agent` before screw-shell.
+  **Untested**: no real session could be booted here, so the authentication dialog for uninstalling was not seen. The uninstall flow
+  was tested with fake dpkg/apt-get/pkexec only; real `dpkg -S` and `apt-get -s remove` output was parsed correctly for a normal and a protected package.

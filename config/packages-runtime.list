@@ -9,6 +9,7 @@ login
 sudo
 polkitd
 pkexec
+lxqt-policykit
 live-boot
 grub-pc-bin
 grub-efi-amd64-bin

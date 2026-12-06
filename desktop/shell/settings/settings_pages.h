@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 
 #include "settings_catalog.h"
 
@@ -16,6 +17,10 @@ SettingsPage* createVpnPage(shell::ShellContext& ctx, const QString& nmcliPath);
 SettingsPage* createAirplanePage(shell::ShellContext& ctx, const QString& nmcliPath);
 SettingsPage* createAdvancedNetworkPage(shell::ShellContext& ctx, const QString& nmcliPath);
 SettingsPage* createBluetoothPage(shell::ShellContext& ctx, const QString& bluetoothctlPath);
+SettingsPage* createInstalledAppsPage(shell::ShellContext& ctx, const QStringList& applicationDirs, const QString& userDir, const QString& dpkg, const QString& apt, const QString& pkexec);
+SettingsPage* createDefaultAppsPage(shell::ShellContext& ctx, const QStringList& applicationDirs, const QString& userDir, const QString& configDir);
+SettingsPage* createStartupPage(shell::ShellContext& ctx, const QStringList& applicationDirs, const QString& userDir, const QString& autostartUserDir, const QStringList& autostartSystemDirs);
+void registerAppsPages(Catalog& catalog);
 void registerNetworkPages(Catalog& catalog);
 void registerBluetoothPages(Catalog& catalog);
 void registerDisplayPage(Catalog& catalog);
@@ -33,6 +38,7 @@ inline void registerAllPages(Catalog& catalog) {
   registerBluetoothPages(catalog);
   registerNetworkPages(catalog);
   registerPersonalizationPages(catalog);
+  registerAppsPages(catalog);
 }
 
 }  // namespace screw::settings

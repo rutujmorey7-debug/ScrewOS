@@ -43,6 +43,7 @@
 #include "settings/settings_window.h"
 #include "settings/settings_components.h"
 #include "settings/settings_pages.h"
+#include "settings/autostart.h"
 #include "sound_player.h"
 #include <QComboBox>
 #include <QFile>
@@ -108,6 +109,9 @@ int main(int argc, char** argv) {
     shell.setWindowFlag(Qt::FramelessWindowHint);
     shell.showFullScreen();
   }
+  // Start the apps the user (or the system) listed in the autostart folders. labwc does not do this itself.
+  if (!smoke && shot.isEmpty() && !windowed.isValid() && themes.config().getString("startup.run") != "0")
+    QTimer::singleShot(2500, [] { screw::settings::runAutostart(screw::settings::Autostart()); });
   if (!themes.loadWarnings().empty()) context.notify("Settings file", QString::fromStdString(themes.loadWarnings()));
 
   if (smoke && open.isEmpty())
@@ -632,7 +636,7 @@ int main(int argc, char** argv) {
           if (asked != 1 || cleared != 0) fail("settings: Clear all must ask first and do nothing when declined");
           std::cout << "settings: " << npages << " pages open, search/back/forward/toggles ok (dialogs asked=" << asked << ", cleared=" << cleared << ")\n";
           if (qEnvironmentVariableIsSet("SCREW_SMOKE_SHOTDIR")) {
-            for (const char* id : {"system.display", "system.sound", "network.wifi", "network.ethernet", "network.vpn", "network.advanced", "devices.bluetooth"}) {
+            for (const char* id : {"system.display", "system.sound", "network.wifi", "network.ethernet", "network.vpn", "network.advanced", "devices.bluetooth", "apps.installed", "apps.default", "apps.startup"}) {
               sw.navigateTo(id);
               QElapsedTimer et;
               et.start();
@@ -981,6 +985,159 @@ int main(int argc, char** argv) {
           }
           SettingsDialog::autoAnswer = nullptr;
           std::cout << "settings: network + bluetooth pages checked with fake nmcli/bluetoothctl\n";
+        }
+        // Apps pages: installed apps (safe uninstall flow), default apps, startup apps - with fake dpkg/apt/pkexec and temp folders.
+        {
+          using namespace screw::settings;
+          auto waitFor = [&](const std::function<bool()>& pred, int ms = 5000) {
+            QElapsedTimer et;
+            et.start();
+            while (et.elapsed() < ms && !pred()) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+            return pred();
+          };
+          auto pump = [](int ms) {
+            QElapsedTimer et;
+            et.start();
+            while (et.elapsed() < ms) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+          };
+          auto put = [&](const QString& path, const QString& text, bool exec = false) {
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            QFile f(path);
+            f.open(QIODevice::WriteOnly | QIODevice::Truncate);
+            f.write(text.toUtf8());
+            f.close();
+            if (exec) QFile::setPermissions(path, QFile::permissions(path) | QFile::ExeOwner);
+          };
+          auto readLog = [](const QString& p) { QFile f(p); return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString(); };
+          auto entry = [](const QString& name, const QString& exec, const QString& extra = {}) { return "[Desktop Entry]\nType=Application\nName=" + name + "\nExec=" + exec + "\n" + extra; };
+          const QString root = tmp + "/apps";
+          const QString sysDir = root + "/sys", userDir = root + "/user";
+          put(sysDir + "/vlc.desktop", entry("Vlc player", "vlc %U", "Comment=Plays media\nMimeType=video/mp4;\n"));
+          put(sysDir + "/orphan.desktop", entry("Orphan tool", "orphan"));
+          put(sysDir + "/sysapp.desktop", entry("System thing", "sysapp"));
+          put(sysDir + "/ff.desktop", entry("Firefox", "ff %u", "MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;\n"));
+          put(sysDir + "/nobrowser.desktop", entry("Other", "other", "MimeType=x-scheme-handler/http;\n"));
+          put(userDir + "/mine.desktop", entry("Mine", "mine"));
+          const QString aptLog = root + "/log.txt";
+          put(root + "/dpkg", "#!/bin/sh\ncase \"$3\" in *vlc.desktop) echo 'vlc: '$3;; *sysapp.desktop) echo 'systemd: '$3;; *) echo 'no path' >&2; exit 1;; esac\n", true);
+          put(root + "/apt-get", "#!/bin/sh\necho \"apt $@\" >> '" + aptLog + "'\ncase \"$4\" in vlc) echo 'Remv vlc [1]';; systemd) echo 'Remv systemd [1]';; esac\n", true);
+          put(root + "/pkexec", "#!/bin/sh\necho \"pkexec $@\" >> '" + aptLog + "'\n", true);
+          QStringList errors;
+          int confirms = 0;
+          bool answer = false;
+          SettingsDialog::autoAnswer = [&](const QString& title, const QString& text) {
+            if (title.startsWith("Cannot") || title.contains("failed")) errors << title + ": " + text;
+            else ++confirms;
+            return answer;
+          };
+          std::unique_ptr<SettingsPage> ip(createInstalledAppsPage(context, {userDir, sysDir}, userDir, root + "/dpkg", root + "/apt-get", root + "/pkexec"));
+          ip->resize(1000, 900);
+          ip->show();
+          ip->refresh();
+          auto btn = [&](QWidget* w, const QString& n) { return w->findChild<QPushButton*>(n); };
+          if (btn(ip.get(), "uninstall:vlc.desktop") == nullptr || btn(ip.get(), "uninstall:mine.desktop") == nullptr) fail("installed apps: apps not listed");
+          else {
+            if (btn(ip.get(), "uninstall:mine.desktop")->text() != "Remove shortcut") fail("installed apps: user launcher must offer 'Remove shortcut'");
+            if (ip->cardTitled("Settings") == nullptr) fail("installed apps: SCREW OS apps not listed");
+            if (btn(ip.get(), "uninstall:org.screwos.settings") != nullptr) fail("installed apps: SCREW OS apps must not be removable");
+            // Search filters the list.
+            ip->findChild<QLineEdit*>("appSearch")->setText("vlc");
+            if (!waitFor([&] { return btn(ip.get(), "uninstall:mine.desktop") == nullptr && btn(ip.get(), "uninstall:vlc.desktop") != nullptr; })) fail("installed apps: search did not filter");
+            ip->findChild<QLineEdit*>("appSearch")->clear();
+            waitFor([&] { return btn(ip.get(), "uninstall:mine.desktop") != nullptr; });
+            // Declined: nothing is removed.
+            answer = false;
+            btn(ip.get(), "uninstall:mine.desktop")->click();
+            if (!QFile::exists(userDir + "/mine.desktop")) fail("installed apps: declined shortcut removal still deleted the file");
+            answer = true;
+            btn(ip.get(), "uninstall:mine.desktop")->click();
+            if (QFile::exists(userDir + "/mine.desktop")) fail("installed apps: shortcut not removed after confirming");
+            if (!QFile::exists(sysDir + "/vlc.desktop")) fail("installed apps: removing a user shortcut touched system files");
+            waitFor([&] { return btn(ip.get(), "uninstall:vlc.desktop") != nullptr; });
+            // Package uninstall: simulation first; the real removal only after the user agreed.
+            answer = false;
+            confirms = 0;
+            btn(ip.get(), "uninstall:vlc.desktop")->click();
+            if (!waitFor([&] { return confirms == 1; })) fail("installed apps: no confirmation before uninstalling");
+            pump(300);
+            if (!readLog(aptLog).contains("apt -s remove -- vlc") || readLog(aptLog).contains("pkexec")) fail("installed apps: must simulate first and not remove when declined");
+            answer = true;
+            btn(ip.get(), "uninstall:vlc.desktop")->click();
+            if (!waitFor([&] { return readLog(aptLog).contains("pkexec " + root + "/apt-get remove -y -- vlc"); })) fail("installed apps: confirmed uninstall did not use pkexec apt-get remove");
+            // Not owned by a package, and a protected package: refused with an explanation, nothing removed.
+            QFile::remove(aptLog);
+            errors.clear();
+            waitFor([&] { return btn(ip.get(), "uninstall:orphan.desktop") != nullptr && btn(ip.get(), "uninstall:orphan.desktop")->isEnabled(); });
+            btn(ip.get(), "uninstall:orphan.desktop")->click();
+            if (!waitFor([&] { return !errors.isEmpty(); }) || !errors.first().contains("not installed by the package manager")) fail("installed apps: unowned app not refused");
+            errors.clear();
+            waitFor([&] { return btn(ip.get(), "uninstall:sysapp.desktop") != nullptr && btn(ip.get(), "uninstall:sysapp.desktop")->isEnabled(); });
+            btn(ip.get(), "uninstall:sysapp.desktop")->click();
+            if (!waitFor([&] { return !errors.isEmpty(); }) || !errors.first().contains("part of the system")) fail("installed apps: protected package not refused");
+            pump(300);
+            if (readLog(aptLog).contains("pkexec")) fail("installed apps: refused uninstall still ran pkexec");
+          }
+          // Default apps
+          {
+            const QString cfg = root + "/config";
+            std::unique_ptr<SettingsPage> dp(createDefaultAppsPage(context, {userDir, sysDir}, userDir, cfg));
+            dp->resize(1000, 900);
+            dp->show();
+            dp->refresh();
+            auto* box = dp->findChild<SettingsDropdown*>("default:browser");
+            if (box == nullptr) fail("default apps: no browser choice although apps can open web links");
+            else {
+              box->setCurrentIndex(box->findData("ff.desktop"));
+              emit box->activated(box->currentIndex());
+              const QString list = readLog(cfg + "/mimeapps.list");
+              if (!list.contains("x-scheme-handler/http=ff.desktop;") || !list.contains("text/html=ff.desktop;")) fail("default apps: choice not saved");
+              if (list.contains("x-scheme-handler/https=ff.desktop;") == false) fail("default apps: https should follow the browser choice");
+              // "Other" declares http only: choosing it must not claim text/html.
+              box->setCurrentIndex(box->findData("nobrowser.desktop"));
+              emit box->activated(box->currentIndex());
+              const QString l2 = readLog(cfg + "/mimeapps.list");
+              if (!l2.contains("x-scheme-handler/http=nobrowser.desktop;") || l2.contains("text/html=nobrowser.desktop")) fail("default apps: app was set as default for a type it does not declare");
+            }
+            if (dp->findChild<SettingsDropdown*>("default:email") != nullptr) fail("default apps: email shown although no app can open it");
+            if (dp->cardTitled("Email") == nullptr) fail("default apps: missing explanation for email");
+          }
+          // Startup apps
+          {
+            const QString asUser = root + "/as-user", asSys = root + "/as-sys";
+            put(asSys + "/helper.desktop", entry("Helper", "helper"));
+            std::unique_ptr<SettingsPage> sp(createStartupPage(context, {userDir, sysDir}, userDir, asUser, {asSys}));
+            sp->resize(1000, 900);
+            sp->show();
+            sp->refresh();
+            auto* t = sp->findChild<SettingsToggle*>("startup:helper.desktop");
+            if (t == nullptr || !t->isChecked()) fail("startup apps: system entry not listed as on");
+            else {
+              t->setChecked(false);
+              if (!readLog(asUser + "/helper.desktop").contains("Hidden=true")) fail("startup apps: switching off did not write a user override");
+              if (!readLog(asSys + "/helper.desktop").contains("Exec=helper")) fail("startup apps: system file was modified");
+              sp->findChild<SettingsToggle*>("startup:helper.desktop")->setChecked(true);
+              if (QFile::exists(asUser + "/helper.desktop")) fail("startup apps: switching on did not remove the override");
+            }
+            if (sp->findChild<QPushButton*>("startup-remove:helper.desktop") != nullptr) fail("startup apps: system entries must not be removable");
+            auto* pick = sp->findChild<SettingsDropdown*>("startupPick");
+            if (pick == nullptr || pick->findData("ff.desktop") < 0) fail("startup apps: installed apps not offered");
+            else {
+              pick->setCurrentIndex(pick->findData("ff.desktop"));
+              sp->findChild<QPushButton*>("startupAdd")->click();
+              if (!readLog(asUser + "/ff.desktop").contains("Exec=ff %u")) fail("startup apps: Add did not create an entry");
+              answer = false;
+              if (auto* rm = sp->findChild<QPushButton*>("startup-remove:ff.desktop")) rm->click();
+              if (!QFile::exists(asUser + "/ff.desktop")) fail("startup apps: declined Remove still deleted the entry");
+              answer = true;
+              if (auto* rm = sp->findChild<QPushButton*>("startup-remove:ff.desktop")) rm->click();
+              if (QFile::exists(asUser + "/ff.desktop")) fail("startup apps: Remove did not delete the entry");
+            }
+            sp->findChild<SettingsToggle*>("startupMaster")->setChecked(false);
+            if (context.themes().config().getString("startup.run") != "0") fail("startup apps: master switch not saved");
+            sp->findChild<SettingsToggle*>("startupMaster")->setChecked(true);
+          }
+          SettingsDialog::autoAnswer = nullptr;
+          std::cout << "settings: apps pages checked (installed apps / default apps / startup apps)\n";
         }
         // Closing a window removes its frame and taskbar button.
         {
