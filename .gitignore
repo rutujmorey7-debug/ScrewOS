@@ -4,3 +4,4 @@ compile_commands.json
 *.tmp
 *.o
 *.a
+kryoffice/work/

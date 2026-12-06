@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=KryPDF
+GenericName=PDF Viewer
+Comment=View and annotate PDF files
+Exec=/usr/bin/kryoffice %U
+Icon=kryoffice
+Terminal=false
+Categories=Office;Viewer;
+StartupWMClass=KryOffice
+MimeType=application/pdf;

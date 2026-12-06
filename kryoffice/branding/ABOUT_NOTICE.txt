@@ -1,0 +1,13 @@
+KryOffice by KRYVONIX
+Part of SCREW OS.
+
+KryOffice is a modified version of ONLYOFFICE Desktop Editors, developed by
+Ascensio System SIA (https://github.com/ONLYOFFICE/DesktopEditors).
+This version has been modified by KRYVONIX (branding and SCREW OS integration).
+Modification dates are listed in /usr/share/doc/kryoffice/MODIFICATIONS.md.
+
+Licence: GNU Affero General Public License v3 with the additional terms
+published by the original authors. Full text: /usr/share/doc/kryoffice/LICENSE
+Source code: https://github.com/ONLYOFFICE/DesktopEditors (upstream) and
+the KRYVONIX patches shipped in /usr/share/doc/kryoffice/patches/.
+ONLYOFFICE is a trademark of its owner; no trademark licence is granted or implied.

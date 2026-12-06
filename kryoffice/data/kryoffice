@@ -1,0 +1,5 @@
+#!/bin/sh
+# KryOffice launcher (derived from upstream's desktopeditors wrapper, ONLYOFFICE/desktop-apps, AGPLv3).
+APP_PATH=/opt/kryoffice
+export LD_LIBRARY_PATH=$APP_PATH${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+exec "$APP_PATH/DesktopEditors" "$@"

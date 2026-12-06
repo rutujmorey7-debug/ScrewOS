@@ -2,7 +2,7 @@
 # Build the SCREW OS live/installer ISO.  Run as root on Ubuntu 24.04 (noble) with network access to archive.ubuntu.com.
 #   scripts/build-iso.sh                 # all stages
 #   STAGES="squashfs iso checksum" scripts/build-iso.sh
-# Stages: tools bootstrap packages compile install configure prune squashfs iso checksum
+# Stages: tools bootstrap packages compile install kryoffice configure prune squashfs iso checksum
 # Output: build/iso/screwos-<date>-amd64.iso + .sha256.  The base is Ubuntu 24.04 because Debian mirrors were not
 # reachable where this was developed; the pipeline is debootstrap-based and takes SUITE/MIRROR from the environment.
 set -euo pipefail
@@ -11,7 +11,7 @@ WORK="${WORK:-$ROOT/build/iso-work}"; OUT="$ROOT/build/iso"
 SUITE="${SUITE:-noble}"; MIRROR="${MIRROR:-http://archive.ubuntu.com/ubuntu}"
 PFROOT="${PFROOT:-/screwos/program-files}"
 R="$WORK/rootfs"; DATE="${SOURCE_DATE_EPOCH:+$(date -u -d @"$SOURCE_DATE_EPOCH" +%Y%m%d)}"; DATE="${DATE:-$(date -u +%Y%m%d)}"
-STAGES="${STAGES:-tools bootstrap packages compile install configure prune squashfs iso checksum}"
+STAGES="${STAGES:-tools bootstrap packages compile install kryoffice configure prune squashfs iso checksum}"
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
 has() { [[ " $STAGES " == *" $1 "* ]]; }
 log() { echo "==> $*"; }
@@ -32,6 +32,12 @@ has packages && { log packages
 has compile && { log compile; cmake -S "$ROOT" -B "$ROOT/build/iso-release" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSCREW_BUILD_TESTS=OFF -DCMAKE_INSTALL_PREFIX=/usr ${SCREW_LLAMA_DIR:+-DSCREW_LLAMA_DIR=$SCREW_LLAMA_DIR}; cmake --build "$ROOT/build/iso-release"; }
 has install && { log install; DESTDIR="$R" cmake --install "$ROOT/build/iso-release" --strip >/dev/null
   cp -a "$ROOT/config/rootfs/." "$R/"; chmod 0755 "$R"/usr/sbin/screw-install "$R"/usr/sbin/screw-install-model; }
+has kryoffice && { log kryoffice
+  # KryOffice (kryoffice/) is a separate, long build: point KRYOFFICE_DEB at the .deb made by kryoffice/scripts/package.sh.
+  if [ -n "${KRYOFFICE_DEB:-}" ] && [ -f "$KRYOFFICE_DEB" ]; then
+    cp "$KRYOFFICE_DEB" "$R/tmp/kryoffice.deb"
+    sh_chroot "apt-get install -y -qq /tmp/kryoffice.deb && rm -f /tmp/kryoffice.deb"
+  else echo "    KRYOFFICE_DEB not set: this ISO will NOT contain KryOffice (see docs/KRYOFFICE.md)"; fi; }
 has configure && { log configure
   sh_chroot "
     set -e

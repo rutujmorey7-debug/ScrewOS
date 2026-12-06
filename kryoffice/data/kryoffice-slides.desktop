@@ -1,0 +1,17 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=KrySlides
+GenericName=Presentation
+Comment=Create and edit presentations
+Exec=/usr/bin/kryoffice %U
+Icon=kryoffice
+Terminal=false
+Categories=Office;Presentation;
+StartupWMClass=KryOffice
+MimeType=application/vnd.ms-powerpoint;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.oasis.opendocument.presentation;
+Actions=New;
+
+[Desktop Action New]
+Name=New presentation
+Exec=/usr/bin/kryoffice --new:slide
