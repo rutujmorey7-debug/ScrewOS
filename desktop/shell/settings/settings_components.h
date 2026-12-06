@@ -124,6 +124,9 @@ class SettingsDialog {
   ///< With `timeoutSeconds` > 0 the dialog answers "no" by itself (used where keeping a bad change could lock the user out).
   static void error(QWidget* parent, const QString& title, const QString& text);
   static std::function<bool(const QString& title, const QString& text)> autoAnswer;  ///< Tests only.
+  /// Asks for a secret (Wi-Fi password). Returns false when cancelled. Tests install `autoPassword`.
+  static bool askPassword(QWidget* parent, const QString& title, const QString& text, QString* password);
+  static std::function<bool(const QString& title, QString* password)> autoPassword;  ///< Tests only.
 };
 
 /// A scrollable page: title, description, then sections and cards.

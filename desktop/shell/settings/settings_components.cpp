@@ -2,6 +2,8 @@
 
 #include <QHBoxLayout>
 #include <QStyle>
+#include <QInputDialog>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QPainter>
 #include <QProgressBar>
@@ -257,6 +259,16 @@ bool SettingsDialog::confirm(QWidget* parent, const QString& title, const QStrin
   }
   box.exec();
   return box.clickedButton() == yes;
+}
+
+std::function<bool(const QString&, QString*)> SettingsDialog::autoPassword;
+
+bool SettingsDialog::askPassword(QWidget* parent, const QString& title, const QString& text, QString* password) {
+  if (autoPassword) return autoPassword(title, password);
+  bool ok = false;
+  const QString v = QInputDialog::getText(parent, title, text, QLineEdit::Password, QString(), &ok);
+  if (ok && password) *password = v;
+  return ok;
 }
 
 void SettingsDialog::error(QWidget* parent, const QString& title, const QString& text) {

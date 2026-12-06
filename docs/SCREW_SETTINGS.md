@@ -16,6 +16,11 @@ SCREW OS Update/Recovery, SCREW OS-specific pages, and the remaining System page
 |---|---|---|
 | System | Display | Monitors from `wlr-randr`: resolution, refresh rate (when the compositor reports it), scale, orientation, on/off, arrangement of several monitors. Each change asks "Keep these display settings?" and reverts after 15 s or on No |
 | System | Sound | Output/input devices, volume, mute, default-device switching and live device list from `wpctl`; test sound; interface-sound switch with per-event preview |
+| Bluetooth & Devices | Bluetooth & devices | Power, scan, pair (pair + trust + connect), connect/disconnect, remove (confirmed) through `bluetoothctl`; clear states for missing tool, stopped bluetoothd and no adapter |
+| Network & Internet | Wi-Fi | Radio on/off, scan, connect (password asked only for new secured networks and sent over stdin), disconnect, saved networks with Forget (confirmed) |
+| Network & Internet | Ethernet, Advanced network settings | Adapter status, MAC, IPv4/IPv6, gateway, DNS, MTU from `nmcli device show` |
+| Network & Internet | VPN | Connect/disconnect NetworkManager VPN and WireGuard profiles (creating profiles is not supported yet) |
+| Network & Internet | Airplane mode | Turns off NetworkManager radios (Wi-Fi, mobile broadband); Bluetooth has its own switch |
 | System | Notifications | Do-not-disturb, pop-up duration (2-30 s), clear history (asks first) |
 | System | Storage | Mounted volumes via QStorageInfo, temp/thumbnail cleanup and Empty Trash (confirmed, bounded to the user's cache dirs, symlinks never followed), large-file scan with "Show in Files" |
 | System | Clipboard | History on/off, history size, clear (asks first) |
@@ -39,6 +44,16 @@ low memory), and overview cards for the implemented pages only.
   attribution in `sounds/LICENSES.md`, upstream copyright file alongside. Installed to `share/screw/sounds`.
   Freesound/Mixkit/Pixabay were not reachable from the build environment, so they are not used.
 - ISO package lists gained `wlr-randr` and `pipewire-bin` (provides `pw-play`).
+
+### Network and Bluetooth details
+
+- `network_control` / `bluetooth_control` wrap `nmcli` and `bluetoothctl` asynchronously. Only profile UUIDs, known adapter names and
+  validated MAC addresses reach the command line (no option injection); failures show the tool's own message.
+- Not built yet (no honest backend): Proxy (no system-wide setting that apps honour), Dial-up, Mobile Hotspot, Data Usage, Printers,
+  Mouse, Keyboard, Touchpad, USB, Cameras, VPN profile creation.
+- Verified against a real NetworkManager in a container (no Wi-Fi hardware, `eth0` unmanaged): real device/profile/detail output
+  parses, WireGuard activation failure ("Operation not supported") is shown, profile delete by UUID works. BlueZ could not start
+  there (no Bluetooth adapter/mgmt socket), so the page showed its honest "service not running" state; real pairing is untested.
 
 ## Architecture
 
@@ -67,5 +82,9 @@ added they will go through Polkit (`pkexec`), never by running the shell as root
   failures (tool missing, unreachable, bad output, non-zero exit, timeout), sound assets/licence entries/sizes, player behaviour.
 - Smoke also drives the Display and Sound pages with fake tools: controls send exact commands, declined confirmation reverts,
   mute/unmute/test sounds play, interface sounds off silences events, device removal is noticed, not-available states.
+- `tests/test_network_bluetooth.cpp` - nmcli/bluetoothctl parsing (real formats), exact commands, injection refusals, missing tool,
+  dead service, hung bluetoothctl, failures reported on stdout.
+- Smoke drives Wi-Fi/Ethernet/VPN/Airplane/Advanced/Bluetooth pages with fake tools (password over stdin only, cancelled prompts,
+  declined confirmations, unmanaged adapter not connectable, no-adapter and not-available states).
 - `screw-shell --smoke` - opens the window, visits every registered page, back/forward, search -> page, toggles persisting,
   24-hour clock reaching the taskbar, declined confirmation changing nothing.

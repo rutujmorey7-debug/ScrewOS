@@ -10,6 +10,14 @@ class SettingsPage;
 /// Pages that talk to external tools can be created with a fake tool in tests.
 SettingsPage* createDisplayPage(shell::ShellContext& ctx, const QString& wlrRandrPath);
 SettingsPage* createSoundPage(shell::ShellContext& ctx, const QString& wpctlPath);
+SettingsPage* createWifiPage(shell::ShellContext& ctx, const QString& nmcliPath);
+SettingsPage* createEthernetPage(shell::ShellContext& ctx, const QString& nmcliPath);
+SettingsPage* createVpnPage(shell::ShellContext& ctx, const QString& nmcliPath);
+SettingsPage* createAirplanePage(shell::ShellContext& ctx, const QString& nmcliPath);
+SettingsPage* createAdvancedNetworkPage(shell::ShellContext& ctx, const QString& nmcliPath);
+SettingsPage* createBluetoothPage(shell::ShellContext& ctx, const QString& bluetoothctlPath);
+void registerNetworkPages(Catalog& catalog);
+void registerBluetoothPages(Catalog& catalog);
 void registerDisplayPage(Catalog& catalog);
 void registerSoundPage(Catalog& catalog);
 
@@ -22,6 +30,8 @@ inline void registerAllPages(Catalog& catalog) {
   registerDisplayPage(catalog);
   registerSoundPage(catalog);
   registerSystemPages(catalog);
+  registerBluetoothPages(catalog);
+  registerNetworkPages(catalog);
   registerPersonalizationPages(catalog);
 }
 

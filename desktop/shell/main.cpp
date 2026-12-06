@@ -323,7 +323,7 @@ int main(int argc, char** argv) {
                 if (b->property("tileName").toString() == n) return b;
               return nullptr;
             };
-            if (tb->controls()->networkAvailable() == tileFor("wifi")->isEnabled()) { /* enabled state mirrors availability */ }
+            if ((tb->controls()->networkAvailable() && tb->controls()->networkKnown()) == tileFor("wifi")->isEnabled()) { /* enabled once nmcli has answered; disabled when missing or still reading */ }
             else fail("Wi-Fi tile enabled state does not match NetworkManager availability");
             // Do Not Disturb really changes behaviour: with it on, notifications are recorded but no toast shows.
             const bool dndBefore = context.themes().config().getString("notify.dnd") == "1";
@@ -632,7 +632,7 @@ int main(int argc, char** argv) {
           if (asked != 1 || cleared != 0) fail("settings: Clear all must ask first and do nothing when declined");
           std::cout << "settings: " << npages << " pages open, search/back/forward/toggles ok (dialogs asked=" << asked << ", cleared=" << cleared << ")\n";
           if (qEnvironmentVariableIsSet("SCREW_SMOKE_SHOTDIR")) {
-            for (const char* id : {"system.display", "system.sound"}) {
+            for (const char* id : {"system.display", "system.sound", "network.wifi", "network.ethernet", "network.vpn", "network.advanced", "devices.bluetooth"}) {
               sw.navigateTo(id);
               QElapsedTimer et;
               et.start();
@@ -792,6 +792,195 @@ int main(int argc, char** argv) {
           }
           context.setSoundPlayer(new screw::shell::SoundPlayer(SCREW_SOUNDS_SOURCE_DIR, {}));
           std::cout << "settings: display + sound pages checked with fake wlr-randr/wpctl\n";
+        }
+        // Network and Bluetooth pages with fake nmcli / bluetoothctl scripts.
+        {
+          using namespace screw::settings;
+          auto waitFor = [&](const std::function<bool()>& pred, int ms = 5000) {
+            QElapsedTimer et;
+            et.start();
+            while (et.elapsed() < ms && !pred()) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+            return pred();
+          };
+          auto pump = [](int ms) {
+            QElapsedTimer et;
+            et.start();
+            while (et.elapsed() < ms) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+          };
+          auto script = [&](const QString& name, const QString& body) {
+            const QString path = tmp + "/" + name;
+            QFile f(path);
+            f.open(QIODevice::WriteOnly | QIODevice::Truncate);
+            f.write(("#!/bin/sh\n" + body + "\n").toUtf8());
+            f.close();
+            QFile::setPermissions(path, QFile::permissions(path) | QFile::ExeOwner);
+            return path;
+          };
+          auto readLog = [](const QString& p) { QFile f(p); return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString(); };
+          auto button = [](QWidget* w, const QString& name) { return w->findChild<QPushButton*>(name); };
+          const QString nmLog = tmp + "/nm.log";
+          const QString uHome = "11111111-2222-3333-4444-555555555555", uWg = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+          const QString nm = script("fake-nmcli",
+              "case \"$*\" in\n"
+              "*DEVICE,TYPE,STATE,CONNECTION*) printf 'wlan0:wifi:connected:Home\\neth0:ethernet:connected:Wired\\neth1:ethernet:unmanaged:\\nlo:loopback:unmanaged:\\n';;\n"
+              "*NAME,UUID,TYPE,DEVICE*) printf 'Home:" + uHome + ":802-11-wireless:wlan0\\nwg0:" + uWg + ":wireguard:\\n';;\n"
+              "*DEVICE,TYPE,STATE\\ dev*) printf 'wlan0:wifi:connected\\n';;\n"
+              "*WIFI,WWAN*radio*) printf 'enabled:enabled\\n';;\n"
+              "*dev\\ wifi\\ list*) printf 'yes:Home:80:WPA2\\nno:Cafe:60:WPA2\\nno:Open:40:\\n';;\n"
+              "*dev*show*|*device*show*) printf 'GENERAL.DEVICE:eth0\\nGENERAL.TYPE:ethernet\\nGENERAL.HWADDR:02\\\\:00\\\\:00\\\\:00\\\\:00\\\\:01\\nGENERAL.STATE:100 (connected)\\nGENERAL.CONNECTION:Wired\\nIP4.ADDRESS[1]:192.0.2.2/24\\nIP4.GATEWAY:192.0.2.1\\nIP4.DNS[1]:9.9.9.9\\n';;\n"
+              "*) echo \"$@\" >> '" + nmLog + "'; if [ \"$1\" = --ask ]; then read pw; echo \"stdin=$pw\" >> '" + nmLog + "'; fi;;\n"
+              "esac");
+          int asks = 0;
+          SettingsDialog::autoPassword = [&](const QString&, QString* pw) { ++asks; *pw = "s3cret"; return true; };
+          SettingsDialog::autoAnswer = [&](const QString&, const QString&) { return false; };
+          // Wi-Fi
+          {
+            std::unique_ptr<SettingsPage> w(createWifiPage(context, nm));
+            w->resize(900, 900);
+            w->show();
+            w->refresh();
+            if (!waitFor([&] { return button(w.get(), "connect:Cafe") != nullptr; })) fail("wifi page: networks not listed");
+            else {
+              if (w->findChild<SettingsToggle*>("wifiToggle") == nullptr || button(w.get(), "disconnect:Home") == nullptr || button(w.get(), "forget:Home") == nullptr) fail("wifi page: missing controls");
+              button(w.get(), "connect:Cafe")->click();
+              if (!waitFor([&] { return readLog(nmLog).contains("stdin=s3cret"); })) fail("wifi page: connect did not run");
+              const QString lg = readLog(nmLog);
+              if (!lg.contains("--ask dev wifi connect Cafe") || lg.contains("connect Cafe s3cret") || lg.indexOf("s3cret") != lg.indexOf("stdin=s3cret") + 6) fail("wifi page: password must go over stdin, never on the command line");
+              QFile::remove(nmLog);
+              pump(300);
+              const int before = asks;
+              if (auto* b = button(w.get(), "connect:Open")) b->click();
+              if (!waitFor([&] { return readLog(nmLog).contains("dev wifi connect Open"); }) || asks != before) fail("wifi page: open network must connect without asking for a password");
+              QFile::remove(nmLog);
+              pump(300);
+              if (auto* b = button(w.get(), "forget:Home")) b->click();  // confirm answers "no"
+              pump(300);
+              if (QFile::exists(nmLog)) fail("wifi page: declined Forget still ran a command");
+              SettingsDialog::autoAnswer = [&](const QString&, const QString&) { return true; };
+              if (auto* b = button(w.get(), "forget:Home")) b->click();
+              if (!waitFor([&] { return readLog(nmLog).contains("connection delete uuid " + uHome); })) fail("wifi page: Forget did not delete the profile");
+              QFile::remove(nmLog);
+              pump(300);
+              if (auto* b = button(w.get(), "disconnect:Home")) b->click();
+              if (!waitFor([&] { return readLog(nmLog).contains("dev disconnect wlan0"); })) fail("wifi page: Disconnect did not run");
+              w->findChild<SettingsToggle*>("wifiToggle")->setChecked(false);
+              if (!waitFor([&] { return readLog(nmLog).contains("radio wifi off"); })) fail("wifi page: toggle did not switch the radio off");
+              SettingsDialog::autoAnswer = [&](const QString&, const QString&) { return false; };
+            }
+            // Cancelled password prompt sends nothing.
+            QFile::remove(nmLog);
+            SettingsDialog::autoPassword = [&](const QString&, QString*) { return false; };
+            if (auto* b = button(w.get(), "connect:Cafe")) b->click();
+            pump(300);
+            if (QFile::exists(nmLog)) fail("wifi page: cancelled password prompt still connected");
+            SettingsDialog::autoPassword = nullptr;
+          }
+          // No Wi-Fi adapter, and NetworkManager not running.
+          {
+            std::unique_ptr<SettingsPage> w(createWifiPage(context, script("nm-nowifi", "case \"$*\" in *DEVICE,TYPE*) echo 'eth0:ethernet:connected:x';; esac")));
+            w->resize(900, 600);
+            w->show();
+            w->refresh();
+            if (!waitFor([&] { return w->cardTitled("No Wi-Fi adapter found") != nullptr; })) fail("wifi page: no 'no adapter' state");
+            if (w->findChild<SettingsToggle*>("wifiToggle") != nullptr) fail("wifi page: toggle shown without an adapter");
+            std::unique_ptr<SettingsPage> d(createAdvancedNetworkPage(context, script("nm-dead", "echo 'Error: NetworkManager is not running.' >&2; exit 8")));
+            d->resize(900, 600);
+            d->show();
+            d->refresh();
+            if (!waitFor([&] { auto* c = d->cardTitled("Network settings are not available"); return c != nullptr; })) fail("advanced network page: no 'not available' state");
+          }
+          // Ethernet, VPN, Airplane, Advanced
+          {
+            QFile::remove(nmLog);
+            std::unique_ptr<SettingsPage> e(createEthernetPage(context, nm));
+            e->resize(900, 900);
+            e->show();
+            e->refresh();
+            if (!waitFor([&] { return button(e.get(), "eth-disconnect:eth0") != nullptr; })) fail("ethernet page: adapter not listed");
+            else {
+              bool ip = false;
+              for (auto* c : e->findChildren<DeviceInformationCard*>()) ip = ip || c->valueOf("IPv4 address").contains("192.0.2.2/24");
+              if (!ip) fail("ethernet page: details not shown");
+              if (auto* b = button(e.get(), "eth-connect:eth1")) { if (b->isEnabled()) fail("ethernet page: unmanaged adapter must not be connectable"); } else fail("ethernet page: unmanaged adapter missing");
+              button(e.get(), "eth-disconnect:eth0")->click();
+              if (!waitFor([&] { return readLog(nmLog).contains("device disconnect eth0"); })) fail("ethernet page: disconnect did not run");
+            }
+            QFile::remove(nmLog);
+            std::unique_ptr<SettingsPage> v(createVpnPage(context, nm));
+            v->resize(900, 600);
+            v->show();
+            v->refresh();
+            if (!waitFor([&] { return button(v.get(), "vpn-connect:wg0") != nullptr; })) fail("vpn page: profile not listed");
+            else {
+              button(v.get(), "vpn-connect:wg0")->click();
+              if (!waitFor([&] { return readLog(nmLog).contains("connection up uuid " + uWg); })) fail("vpn page: connect did not run");
+            }
+            QFile::remove(nmLog);
+            std::unique_ptr<SettingsPage> a(createAirplanePage(context, nm));
+            a->resize(900, 600);
+            a->show();
+            a->refresh();
+            if (!waitFor([&] { return a->findChild<SettingsToggle*>("airplaneToggle") != nullptr; })) fail("airplane page: no toggle");
+            else {
+              a->findChild<SettingsToggle*>("airplaneToggle")->setChecked(true);
+              if (!waitFor([&] { return readLog(nmLog).contains("radio"); })) fail("airplane page: toggle did not run nmcli");
+            }
+            std::unique_ptr<SettingsPage> adv(createAdvancedNetworkPage(context, nm));
+            adv->resize(900, 900);
+            adv->show();
+            adv->refresh();
+            if (!waitFor([&] { return adv->findChildren<DeviceInformationCard*>().size() >= 3; })) fail("advanced network page: adapters not listed (loopback must be hidden)");
+          }
+          SettingsDialog::autoPassword = nullptr;
+          // Bluetooth
+          {
+            const QString btLog = tmp + "/bt.log";
+            const QString mac = "00:11:22:33:44:55", mac2 = "66:77:88:99:AA:BB";
+            const QString bt = script("fake-bluetoothctl",
+                "case \"$1\" in\nshow) printf 'Controller AA:BB:CC:DD:EE:FF (public)\\n\\tAlias: host\\n\\tPowered: yes\\n\\tDiscovering: no\\n';;\n"
+                "devices) printf 'Device " + mac + " Headset\\nDevice " + mac2 + " Mouse\\n';;\n"
+                "info) if [ \"$2\" = " + mac + " ]; then printf '\\tPaired: yes\\n\\tConnected: no\\n\\tIcon: audio-headset\\n'; else printf '\\tPaired: no\\n\\tConnected: no\\n'; fi;;\n"
+                "*) echo \"$@\" >> '" + btLog + "';; esac");
+            std::unique_ptr<SettingsPage> b(createBluetoothPage(context, bt));
+            b->resize(900, 900);
+            b->show();
+            b->refresh();
+            if (!waitFor([&] { return button(b.get(), "bt-connect:" + mac) != nullptr && button(b.get(), "bt-pair:" + mac2) != nullptr; })) fail("bluetooth page: devices not listed");
+            else {
+              button(b.get(), "bt-connect:" + mac)->click();
+              if (!waitFor([&] { return readLog(btLog).contains("connect " + mac); })) fail("bluetooth page: connect did not run");
+              QFile::remove(btLog);
+              waitFor([&] { return button(b.get(), "bt-remove:" + mac) != nullptr && button(b.get(), "bt-remove:" + mac)->isEnabled(); });
+              SettingsDialog::autoAnswer = [&](const QString&, const QString&) { return false; };
+              button(b.get(), "bt-remove:" + mac)->click();
+              pump(300);
+              if (QFile::exists(btLog)) fail("bluetooth page: declined Remove still ran");
+              SettingsDialog::autoAnswer = [&](const QString&, const QString&) { return true; };
+              button(b.get(), "bt-remove:" + mac)->click();
+              if (!waitFor([&] { return readLog(btLog).contains("remove " + mac); })) fail("bluetooth page: Remove did not run");
+              QFile::remove(btLog);
+              waitFor([&] { return button(b.get(), "bt-pair:" + mac2) != nullptr && button(b.get(), "bt-pair:" + mac2)->isEnabled(); });
+              button(b.get(), "bt-pair:" + mac2)->click();
+              if (!waitFor([&] { return readLog(btLog).contains("pair " + mac2) && readLog(btLog).contains("connect " + mac2); })) fail("bluetooth page: pair flow did not run");
+              QFile::remove(btLog);
+              waitFor([&] { return button(b.get(), "btScan") != nullptr && button(b.get(), "btScan")->isEnabled(); });
+              button(b.get(), "btScan")->click();
+              if (!waitFor([&] { return readLog(btLog).contains("--timeout 8 scan on"); })) fail("bluetooth page: scan did not run");
+              waitFor([&] { return b->findChild<SettingsToggle*>("btPower") != nullptr; });
+              QFile::remove(btLog);
+              b->findChild<SettingsToggle*>("btPower")->setChecked(false);
+              if (!waitFor([&] { return readLog(btLog).contains("power off"); })) fail("bluetooth page: power toggle did not run");
+              SettingsDialog::autoAnswer = [&](const QString&, const QString&) { return false; };
+            }
+            std::unique_ptr<SettingsPage> n(createBluetoothPage(context, script("bt-noadapter", "echo 'No default controller available'")));
+            n->resize(900, 600);
+            n->show();
+            n->refresh();
+            if (!waitFor([&] { auto* c = n->cardTitled("Bluetooth is not available"); return c != nullptr; })) fail("bluetooth page: no 'not available' state");
+            if (n->findChild<SettingsToggle*>("btPower") != nullptr) fail("bluetooth page: power toggle shown without an adapter");
+          }
+          SettingsDialog::autoAnswer = nullptr;
+          std::cout << "settings: network + bluetooth pages checked with fake nmcli/bluetoothctl\n";
         }
         // Closing a window removes its frame and taskbar button.
         {
