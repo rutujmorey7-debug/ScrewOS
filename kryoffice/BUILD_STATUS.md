@@ -5,7 +5,7 @@
 | Upstream sources identified | Done: ONLYOFFICE/build_tools (fetches core, sdkjs, web-apps, desktop-apps, desktop-sdk, dictionaries), DesktopEditors, desktop-apps. Based on tag v9.4.0 |
 | Upstream licence/attribution | Kept: `UPSTREAM_LICENSE` (AGPLv3 + additional terms), shipped as /usr/share/doc/kryoffice/LICENSE; `branding/ABOUT_NOTICE.txt` states origin and modification as the additional terms require |
 | **Compiled** | **NO.** The sandbox (2 cores, 7 GB RAM, 23 GB disk) is far below upstream's tested build machine (4 cores, 8 GB + 4 GB swap, 100 GB, hours). `scripts/build.sh` has never been run |
-| Source rebranding (window title, splash, About dialog, strings) | **Not done.** Needs the checked-out upstream tree; to be done as patches in `kryoffice/patches/` (listed in MODIFICATIONS.md) after the first successful build |
+| Source rebranding | Two patches written against the real upstream trees (`git apply --check` passes): names/About/titles in desktop-apps, titles + loading animations in web-apps. The animated loading skeleton was rendered in Chromium and the shimmer is visible. **Not seen inside the built app.** Still missing: built-in logos/favicons in web-apps, a native splash image |
 | Branding overlay for build_tools | Written (`branding/`), **untested** against a real build |
 | Desktop entries (KryOffice, KryWriter, KrySheets, KrySlides, KryPDF) | Written. They use upstream's real flags `--new:word/cell/slide`. KryWriter/KrySheets/KrySlides/KryPDF are launcher entries of one application, not four programs. No "KryOffice Home" launcher exists apart from the main entry (upstream's start screen) |
 | Icon | Original KryOffice icon (SVG + 6 PNG sizes) |
