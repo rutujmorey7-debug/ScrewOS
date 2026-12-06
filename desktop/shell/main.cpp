@@ -43,6 +43,7 @@
 #include "settings/settings_window.h"
 #include "settings/settings_components.h"
 #include "settings/settings_pages.h"
+#include "settings/settings_sysinfo.h"
 #include "settings/autostart.h"
 #include "sound_player.h"
 #include <QComboBox>
@@ -636,7 +637,7 @@ int main(int argc, char** argv) {
           if (asked != 1 || cleared != 0) fail("settings: Clear all must ask first and do nothing when declined");
           std::cout << "settings: " << npages << " pages open, search/back/forward/toggles ok (dialogs asked=" << asked << ", cleared=" << cleared << ")\n";
           if (qEnvironmentVariableIsSet("SCREW_SMOKE_SHOTDIR")) {
-            for (const char* id : {"system.display", "system.sound", "network.wifi", "network.ethernet", "network.vpn", "network.advanced", "devices.bluetooth", "apps.installed", "apps.default", "apps.startup"}) {
+            for (const char* id : {"system.display", "system.sound", "network.wifi", "network.ethernet", "network.vpn", "network.advanced", "devices.bluetooth", "apps.installed", "apps.default", "apps.startup", "accounts.info", "accounts.other", "time.datetime", "time.language"}) {
               sw.navigateTo(id);
               QElapsedTimer et;
               et.start();
@@ -1138,6 +1139,107 @@ int main(int argc, char** argv) {
           }
           SettingsDialog::autoAnswer = nullptr;
           std::cout << "settings: apps pages checked (installed apps / default apps / startup apps)\n";
+        }
+        // Accounts and Time & Language pages with fake timedatectl / localectl / locale / pkexec.
+        {
+          using namespace screw::settings;
+          auto waitFor = [&](const std::function<bool()>& pred, int ms = 5000) {
+            QElapsedTimer et;
+            et.start();
+            while (et.elapsed() < ms && !pred()) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+            return pred();
+          };
+          auto put = [&](const QString& path, const QString& text, bool exec = false) {
+            QDir().mkpath(QFileInfo(path).absolutePath());
+            QFile f(path);
+            f.open(QIODevice::WriteOnly | QIODevice::Truncate);
+            f.write(text.toUtf8());
+            f.close();
+            if (exec) QFile::setPermissions(path, QFile::permissions(path) | QFile::ExeOwner);
+          };
+          auto readLog = [](const QString& p) { QFile f(p); return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString(); };
+          const QString root = tmp + "/timelang";
+          const QString log = root + "/log";
+          put(root + "/timedatectl", "#!/bin/sh\ncase \"$1\" in show) printf 'Timezone=Europe/Berlin\\nCanNTP=yes\\nNTP=no\\nNTPSynchronized=no\\n';; list-timezones) printf 'Europe/Berlin\\nAsia/Kolkata\\nUTC\\n';; *) echo \"td $@\" >> '" + log + "';; esac\n", true);
+          put(root + "/localectl", "#!/bin/sh\ncase \"$1\" in status) printf '   System Locale: LANG=en_US.UTF-8\\n       VC Keymap: us\\n      X11 Layout: de\\n';; *) echo \"lc $@\" >> '" + log + "';; esac\n", true);
+          put(root + "/locale", "#!/bin/sh\nprintf 'C\\nde_DE.utf8\\nen_US.utf8\\n'\n", true);
+          put(root + "/pkexec", "#!/bin/sh\nexec \"$@\"\n", true);
+          std::unique_ptr<SettingsPage> dt(createDateTimePage(context, root + "/timedatectl", root + "/pkexec"));
+          dt->resize(1000, 800);
+          dt->show();
+          dt->refresh();
+          if (!waitFor([&] { return dt->findChild<SettingsDropdown*>("timezone") != nullptr; })) fail("date & time: time zone control did not appear");
+          else {
+            auto* zone = dt->findChild<SettingsDropdown*>("timezone");
+            if (zone->value() != "Europe/Berlin" || zone->count() != 3) fail("date & time: time zone list is not the real one");
+            zone->setCurrentIndex(zone->findData("Asia/Kolkata"));
+            emit zone->activated(zone->currentIndex());
+            if (!waitFor([&] { return readLog(log).contains("td set-timezone Asia/Kolkata"); })) fail("date & time: time zone change did not reach timedatectl through pkexec");
+            if (!waitFor([&] { return dt->findChild<SettingsToggle*>("ntpToggle") != nullptr; })) fail("date & time: NTP switch missing");
+            else {
+              dt->findChild<SettingsToggle*>("ntpToggle")->setChecked(true);
+              if (!waitFor([&] { return readLog(log).contains("td set-ntp true"); })) fail("date & time: NTP switch did not call set-ntp");
+            }
+            if (dt->findChild<QLabel*>("currentTime") == nullptr || dt->findChild<QLabel*>("currentTime")->text().isEmpty()) fail("date & time: current time not shown");
+          }
+          if (auto* fmt = dt->findChild<SettingsDropdown*>("clockFormat")) {
+            fmt->setCurrentIndex(fmt->findData("12"));
+            emit fmt->activated(fmt->currentIndex());
+            if (context.themes().config().getString("clock.format") != "12") fail("date & time: clock format not saved");
+            fmt->setCurrentIndex(fmt->findData("24"));
+            emit fmt->activated(fmt->currentIndex());
+          } else fail("date & time: clock format missing");
+          // No systemd: honest message, but the local clock-format setting still works.
+          std::unique_ptr<SettingsPage> dead(createDateTimePage(context, root + "/missing", root + "/pkexec"));
+          dead->resize(1000, 800);
+          dead->show();
+          dead->refresh();
+          if (!waitFor([&] { return dead->findChild<SettingsCard*>() != nullptr && dead->findChild<SettingsDropdown*>("clockFormat") != nullptr; })) fail("date & time: unavailable page did not render");
+          else {
+            if (dead->findChild<SettingsDropdown*>("timezone") != nullptr || dead->findChild<SettingsToggle*>("ntpToggle") != nullptr) fail("date & time: shows time zone/NTP controls although timedatectl is missing");
+            bool noted = false;
+            for (auto* l : dead->findChildren<QLabel*>()) noted = noted || l->text().contains("not installed");
+            if (!noted) fail("date & time: no explanation for missing timedatectl");
+          }
+          std::unique_ptr<SettingsPage> lp(createLanguagePage(root + "/localectl", root + "/locale", root + "/pkexec"));
+          lp->resize(1000, 800);
+          lp->show();
+          lp->refresh();
+          if (!waitFor([&] { return lp->findChild<SettingsDropdown*>("systemLocale") != nullptr; })) fail("language: system language control missing");
+          else {
+            auto* box = lp->findChild<SettingsDropdown*>("systemLocale");
+            if (box->value() != "en_US.UTF-8" || box->count() != 2) fail("language: locale list is not the installed one");
+            SettingsDialog::autoAnswer = [](const QString&, const QString&) { return true; };
+            box->setCurrentIndex(box->findData("de_DE.UTF-8"));
+            emit box->activated(box->currentIndex());
+            if (!waitFor([&] { return readLog(log).contains("lc set-locale LANG=de_DE.UTF-8"); })) fail("language: locale change did not reach localectl");
+            SettingsDialog::autoAnswer = nullptr;
+          }
+          // Accounts
+          put(root + "/passwd", "root:x:0:0:root:/root:/bin/bash\nzed:x:1000:1000:Zed Zebra:/home/zed:/bin/bash\nyan:x:1001:1001::/home/yan:/bin/bash\nsvc:x:1002:1002::/x:/usr/sbin/nologin\n");
+          put(root + "/group", "sudo:x:27:zed\nzed:x:1000:\nyan:x:1001:\n");
+          std::unique_ptr<SettingsPage> ou(createOtherUsersPage(root + "/passwd", root + "/group"));
+          ou->resize(1000, 800);
+          ou->show();
+          ou->refresh();
+          bool hasZed = false, hasYan = false, hasSvc = false;
+          for (auto* l : ou->findChildren<QLabel*>()) {
+            hasZed = hasZed || l->text().contains("Zed Zebra");
+            hasYan = hasYan || l->text() == "yan";
+            hasSvc = hasSvc || l->text().contains("svc");
+          }
+          const QString me = screw::settings::sysinfo::currentUser().login;
+          if (me != "zed" && !hasZed) fail("other users: user from passwd not listed");
+          if (me != "yan" && !hasYan) fail("other users: second user not listed");
+          if (hasSvc) fail("other users: service account listed");
+          std::unique_ptr<SettingsPage> yi(createYourInfoPage(root + "/passwd", root + "/group"));
+          yi->resize(1000, 800);
+          yi->show();
+          yi->refresh();
+          bool hasLogin = false;
+          for (auto* c : yi->findChildren<DeviceInformationCard*>()) hasLogin = hasLogin || c->valueOf("User name") == me;
+          if (!hasLogin) fail("your info: current user name not shown");
+          std::cout << "settings: accounts + time & language pages checked with fake timedatectl/localectl/pkexec\n";
         }
         // Closing a window removes its frame and taskbar button.
         {

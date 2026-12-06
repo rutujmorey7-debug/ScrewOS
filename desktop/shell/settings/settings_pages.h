@@ -20,6 +20,12 @@ SettingsPage* createBluetoothPage(shell::ShellContext& ctx, const QString& bluet
 SettingsPage* createInstalledAppsPage(shell::ShellContext& ctx, const QStringList& applicationDirs, const QString& userDir, const QString& dpkg, const QString& apt, const QString& pkexec);
 SettingsPage* createDefaultAppsPage(shell::ShellContext& ctx, const QStringList& applicationDirs, const QString& userDir, const QString& configDir);
 SettingsPage* createStartupPage(shell::ShellContext& ctx, const QStringList& applicationDirs, const QString& userDir, const QString& autostartUserDir, const QStringList& autostartSystemDirs);
+SettingsPage* createDateTimePage(shell::ShellContext& ctx, const QString& timedatectl, const QString& pkexec);
+SettingsPage* createLanguagePage(const QString& localectl, const QString& locale, const QString& pkexec);
+SettingsPage* createYourInfoPage(const QString& passwdPath, const QString& groupPath);
+SettingsPage* createOtherUsersPage(const QString& passwdPath, const QString& groupPath);
+void registerAccountsPages(Catalog& catalog);
+void registerTimeLanguagePages(Catalog& catalog);
 void registerAppsPages(Catalog& catalog);
 void registerNetworkPages(Catalog& catalog);
 void registerBluetoothPages(Catalog& catalog);
@@ -39,6 +45,8 @@ inline void registerAllPages(Catalog& catalog) {
   registerNetworkPages(catalog);
   registerPersonalizationPages(catalog);
   registerAppsPages(catalog);
+  registerAccountsPages(catalog);
+  registerTimeLanguagePages(catalog);
 }
 
 }  // namespace screw::settings

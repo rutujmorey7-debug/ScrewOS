@@ -25,6 +25,10 @@ SCREW OS Update/Recovery, SCREW OS-specific pages, and the remaining System page
 | System | Storage | Mounted volumes via QStorageInfo, temp/thumbnail cleanup and Empty Trash (confirmed, bounded to the user's cache dirs, symlinks never followed), large-file scan with "Show in Files" |
 | System | Clipboard | History on/off, history size, clear (asks first) |
 | System | About | OS, kernel, CPU, memory, uptime, host from /etc and /proc; "Unknown" when a source is missing |
+| Accounts | Your info | Name, user name, account type (sudo/admin/wheel group), uid, home, computer name, groups. No password/picture change (shown as an honest note) |
+| Accounts | Other users | Read-only list of other login accounts (uid 1000-59999, real shell) from passwd/group; no add/remove |
+| Time & Language | Date & time | Live clock, clock format (local setting `clock.format`), time zone and automatic time through `timedatectl` (changes via `pkexec`, values validated against `timedatectl list-timezones`). Without systemd the zone/NTP controls are replaced by the real error |
+| Time & Language | Language & region | System language from the UTF-8 locales that are generated (`locale -a`), set with `pkexec localectl set-locale`, applies at next sign-in; keyboard layout is shown, not changed |
 | Apps | Installed apps | freedesktop `.desktop` apps plus SCREW OS apps (not removable). Package uninstall: `dpkg -S` finds the owner, `apt-get -s remove` simulates, protected/system packages and removals pulling in more than 8 others are refused, extra removals are listed in the confirmation, then `pkexec apt-get remove -y`. User launchers in `~/.local/share/applications` can be removed (confirmed) |
 | Apps | Default apps | Web browser, email, text, image, PDF, music, video; written to `~/.config/mimeapps.list` (other content preserved, atomic save); only mime types the chosen app declares are set |
 | Apps | Startup apps | freedesktop autostart: system entries are switched off through a user override (system files untouched), user entries can be added/removed; master switch `startup.run`. labwc ignores XDG autostart, so screw-shell runs the entries itself 2.5 s after start |
@@ -98,3 +102,8 @@ added they will go through Polkit (`pkexec`), never by running the shell as root
 - ISO: `pkexec` and `lxqt-policykit` are in the package lists and `.bash_profile` starts `lxqt-policykit-agent` before screw-shell.
   **Untested**: no real session could be booted here, so the authentication dialog for uninstalling was not seen. The uninstall flow
   was tested with fake dpkg/apt-get/pkexec only; real `dpkg -S` and `apt-get -s remove` output was parsed correctly for a normal and a protected package.
+
+### Accounts / Time & Language limitations
+
+- Verified with fake timedatectl/localectl/locale/pkexec (unit + smoke tests) and, for the unavailable state, against this sandbox that has no systemd (real error shown). **Not verified on a real systemd system**: the pkexec authentication dialogs and real time zone/locale changes.
+- Not built: manual date/time, region formats, typing/keyboard layout switching, add/remove users, password and picture change, sign-in options, family, email accounts.
