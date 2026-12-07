@@ -8,14 +8,15 @@ namespace screw::shell {
 
 class ShellContext;
 
-/// A classic window frame: 3-D border, title bar with minimize/maximize/close buttons, drag, edge
-/// resizing, double-click on the title bar to maximize, snap preview. There are no animations. All
-/// geometry decisions are made by desktop::WindowManager; the frame only draws and forwards input.
+/// The application window frame, drawn in the SCREW OS Windows 11-inspired application style: rounded corners, thin border,
+/// soft shadow, title bar with app tile + caption buttons, drag, edge resizing, double-click on the title bar to maximize,
+/// snap preview. All geometry decisions are made by desktop::WindowManager; the frame only draws and forwards input.
+/// It also applies the shared application style (ui/fluent.h) to the app's content.
 class AppFrame : public QWidget {
   Q_OBJECT
  public:
-  static constexpr int kBorder = 3;    ///< Border width of a normal window.
-  static constexpr int kTitleH = 20;   ///< Title bar height.
+  static constexpr int kBorder = 1;    ///< Border width of a normal window.
+  static constexpr int kTitleH = 32;   ///< Title bar height.
   /// Extra size the frame adds around its content (normal window).
   static constexpr int kExtraW = 2 * kBorder;
   static constexpr int kExtraH = 2 * kBorder + kTitleH;
@@ -51,6 +52,7 @@ class AppFrame : public QWidget {
   QRect titleRect() const;
   QRect buttonRect(Hit which) const;
   void layoutContent();
+  bool rounded() const;
   void updateCursor(const QPoint& p);
 
   ShellContext& ctx_;

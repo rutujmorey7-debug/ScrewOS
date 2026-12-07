@@ -238,7 +238,8 @@ class Paint : public QWidget, public ClosableApp {
       b->setCheckable(true);
       b->setAutoExclusive(true);
       b->setChecked(i == 0);
-      b->setFixedSize(40, 24);
+      b->setFixedSize(46, 28);
+      b->setStyleSheet("QToolButton{padding:2px;}");
       connect(b, &QToolButton::clicked, this, [this, t = d.t] { canvas_->setTool(t); });
       tools->addWidget(b, i / 2, i % 2);
       ++i;
@@ -270,7 +271,7 @@ class Paint : public QWidget, public ClosableApp {
     for (int k = 0; k < 16; ++k) {
       auto* c = new QToolButton(this);
       c->setFixedSize(16, 16);
-      c->setStyleSheet(QString("background:%1;border:1px solid #404040;").arg(list[k]));
+      c->setStyleSheet(QString("background:%1;border:1px solid #808080;border-radius:3px;").arg(list[k]));
       c->setToolTip("Left click: foreground. Right click: background.");
       c->setContextMenuPolicy(Qt::CustomContextMenu);
       connect(c, &QToolButton::clicked, this, [this, k, list] { canvas_->setFg(QColor(list[k])); });

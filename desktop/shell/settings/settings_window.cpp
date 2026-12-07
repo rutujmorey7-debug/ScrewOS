@@ -211,9 +211,8 @@ void SettingsWindow::applyStyle() {
   const auto& th = ctx_.themes().effective();
   QColor accent(QString::fromStdString(th.accent));
   if (!accent.isValid()) accent = QColor("#0A246A");
-  // Very dark accents vanish on the dark surfaces; lift them for contrast only.
   const bool dark = th.mode == desktop::ThemeMode::Dark;
-  if (dark && accent.lightness() < 90) accent = accent.lighter(190);
+  setProperty("screwOwnStyle", true);  // the application frame must not replace this sheet
   setStyleSheet(Tokens::make(dark, accent).styleSheet());
 }
 

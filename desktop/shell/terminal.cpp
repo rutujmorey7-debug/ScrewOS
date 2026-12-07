@@ -46,18 +46,18 @@ class Terminal : public QWidget {
   Terminal() {
     setWindowTitle("Terminal");
     auto* lay = new QVBoxLayout(this);
-    lay->setContentsMargins(0, 0, 0, 0);
-    lay->setSpacing(0);
+    lay->setContentsMargins(8, 8, 8, 8);
+    lay->setSpacing(6);
     out_ = new QPlainTextEdit(this);
     out_->setReadOnly(true);
     out_->setMaximumBlockCount(kMaxLines);
     out_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     out_->setLineWrapMode(QPlainTextEdit::WidgetWidth);
-    out_->setStyleSheet("QPlainTextEdit{background:#000000;color:#C0C0C0;selection-background-color:#C0C0C0;selection-color:#000000;}");
+    out_->setStyleSheet("QPlainTextEdit{background:#0C0C0C;color:#CCCCCC;border:1px solid #3A3A3A;border-radius:8px;padding:6px;selection-background-color:#CCCCCC;selection-color:#0C0C0C;}");
     lay->addWidget(out_, 1);
     in_ = new QLineEdit(this);
     in_->setFont(out_->font());
-    in_->setStyleSheet("QLineEdit{background:#000000;color:#FFFFFF;border:none;border-top:1px solid #404040;padding:2px;}");
+    in_->setStyleSheet("QLineEdit{background:#0C0C0C;color:#FFFFFF;border:1px solid #3A3A3A;border-radius:8px;padding:6px 8px;}QLineEdit:focus{border:1px solid #3A3A3A;border-bottom:2px solid #60CDFF;}");
     in_->installEventFilter(this);
     lay->addWidget(in_);
     connect(in_, &QLineEdit::returnPressed, this, [this] { submit(in_->text()); in_->clear(); });

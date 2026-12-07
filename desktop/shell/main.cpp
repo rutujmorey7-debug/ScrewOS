@@ -43,6 +43,8 @@
 #include "settings/settings_window.h"
 #include "settings/settings_components.h"
 #include "settings/settings_pages.h"
+#include "ui/fluent.h"
+#include "app_frame.h"
 #include "settings/settings_sysinfo.h"
 #include "settings/autostart.h"
 #include "sound_player.h"
@@ -1240,6 +1242,65 @@ int main(int argc, char** argv) {
           for (auto* c : yi->findChildren<DeviceInformationCard*>()) hasLogin = hasLogin || c->valueOf("User name") == me;
           if (!hasLogin) fail("your info: current user name not shown");
           std::cout << "settings: accounts + time & language pages checked with fake timedatectl/localectl/pkexec\n";
+        }
+        // Application design system (Windows 11-style): every app gets the shared style, the frame's caption buttons work.
+        {
+          // The generated style sheets must parse in both modes and keep text readable.
+          static QStringList parseWarnings;
+          const auto oldHandler = qInstallMessageHandler([](QtMsgType, const QMessageLogContext&, const QString& m) {
+            if (m.contains("stylesheet", Qt::CaseInsensitive) || m.contains("Could not parse")) parseWarnings << m;
+          });
+          for (const bool dark : {false, true}) {
+            const auto tk = screw::ui::Tokens::make(dark, QColor("#0067C0"));
+            QWidget probe;
+            probe.setStyleSheet(tk.baseStyleSheet());
+            probe.ensurePolished();
+            const auto lum = [](const QColor& c) {
+              const auto ch = [](double v) { v /= 255.0; return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+              return 0.2126 * ch(c.red()) + 0.7152 * ch(c.green()) + 0.0722 * ch(c.blue());
+            };
+            const double a = lum(tk.text) + 0.05, b = lum(tk.window) + 0.05;
+            const double contrast = std::max(a, b) / std::min(a, b);
+            const double ca = lum(Qt::white) + 0.05, cb = lum(tk.accent) + 0.05;
+            if (contrast < 7.0) fail(dark ? "design: text/window contrast too low in dark mode" : "design: text/window contrast too low in light mode");
+            if (std::max(ca, cb) / std::min(ca, cb) < 4.5) fail("design: white text on accent too low contrast");
+          }
+          qInstallMessageHandler(oldHandler);
+          if (!parseWarnings.isEmpty()) { std::cerr << parseWarnings.first().toStdString() << "\n"; fail("design: style sheet did not parse"); }
+          int styled = 0;
+          for (const auto& desc : context.registry().all()) {
+            for (const auto id : context.windows().windowsOfApp(desc.id.toStdString())) {
+              auto* f = shell.frameFor(id);
+              if (f == nullptr) continue;
+              if (f->content()->styleSheet().isEmpty()) { std::cerr << desc.id.toStdString() << "\n"; fail("design: an app has no application style"); }
+              else ++styled;
+            }
+          }
+          if (styled == 0) fail("design: no application windows to check");
+          if (auto* settings = contentOf("org.screwos.settings"); settings != nullptr && !settings->styleSheet().contains("#settingsRoot")) fail("design: frame replaced the Settings style sheet");
+          // Caption buttons on a real, resizable frame (notepad).
+          const auto ids = context.windows().windowsOfApp("org.screwos.notepad");
+          if (!ids.empty()) {
+            auto* f = shell.frameFor(ids.front());
+            const auto click = [&](int fromRight) {
+              const QPointF pos(f->width() - 1 - fromRight, 1 + screw::shell::AppFrame::kTitleH / 2);
+              QMouseEvent press(QEvent::MouseButtonPress, pos, f->mapToGlobal(pos), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+              QMouseEvent release(QEvent::MouseButtonRelease, pos, f->mapToGlobal(pos), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+              QCoreApplication::sendEvent(f, &press);
+              QCoreApplication::sendEvent(f, &release);
+              QCoreApplication::processEvents();
+            };
+            const auto state = [&] { return context.windows().find(ids.front())->state; };
+            click(69);  // maximise button centre
+            if (state() != screw::desktop::WindowState::Maximized) fail("frame: maximise button did nothing");
+            click(69);
+            if (state() != screw::desktop::WindowState::Normal) fail("frame: restore button did nothing");
+            click(115);  // minimise button centre
+            if (state() != screw::desktop::WindowState::Minimized) fail("frame: minimise button did nothing");
+            context.windows().restore(ids.front());
+            QCoreApplication::processEvents();
+          }
+          std::cout << "design: " << styled << " app windows styled, style sheets parse, contrast ok, caption buttons work\n";
         }
         // Closing a window removes its frame and taskbar button.
         {

@@ -28,12 +28,10 @@ class Calculator : public QWidget {
     display_ = new QLabel("0", this);
     display_->setObjectName("calcDisplay");
     display_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    display_->setFrameShape(QFrame::Panel);
-    display_->setFrameShadow(QFrame::Sunken);
-    display_->setAutoFillBackground(true);
-    display_->setStyleSheet("#calcDisplay{background:#FFFFFF;color:#000000;padding:2px 6px;}");
+    display_->setFrameShape(QFrame::NoFrame);
+    display_->setStyleSheet("#calcDisplay{background:transparent;padding:4px 8px;font-weight:600;}");  // colours come from the application style
     QFont f = display_->font();
-    f.setPointSize(f.pointSize() + 7);
+    f.setPointSize(f.pointSize() + 12);
     display_->setFont(f);
     display_->setMinimumHeight(36);
     lay->addWidget(display_);
@@ -53,7 +51,8 @@ class Calculator : public QWidget {
     for (const B& b : buttons) {
       auto* btn = new QPushButton(b.label, this);
       btn->setFocusPolicy(Qt::NoFocus);
-      btn->setMinimumSize(44, 30);
+      btn->setMinimumSize(44, 34);
+      if (QString(b.label) == "=") btn->setObjectName("accent");  // primary action in the shared style
       btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
       connect(btn, &QPushButton::clicked, this, [this, fn = b.fn] {
         fn();

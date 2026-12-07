@@ -1,39 +1,26 @@
 #include "app_frame.h"
 
+#include <QBitmap>
+#include <QGraphicsDropShadowEffect>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 
 #include "shell_context.h"
+#include "shell_style.h"
+#include "ui/fluent.h"
 
 namespace screw::shell {
 
 namespace {
 using desktop::Rect;
 constexpr int kGrip = 5;
-constexpr int kBtnW = 16, kBtnH = 14, kBtnGap = 2;
+constexpr int kBtnW = 46;  // Windows 11 caption buttons: 46 x title-bar height
 
 QRect toQ(const Rect& r) { return QRect(r.x, r.y, r.w, r.h); }
 
-/// Classic 3-D rectangle: `raised` = light top-left / dark bottom-right (inverted when sunken).
-void bevel(QPainter& p, const QRect& r, bool raised, const QColor& face) {
-  const QColor light = Qt::white;
-  const QColor shadow = face.darker(160);
-  const QColor mid = face.darker(125);
-  const QColor tl = raised ? light : shadow;
-  const QColor br = raised ? shadow : light;
-  p.setPen(tl);
-  p.drawLine(r.topLeft(), r.topRight());
-  p.drawLine(r.topLeft(), r.bottomLeft());
-  p.setPen(br);
-  p.drawLine(r.bottomLeft(), r.bottomRight());
-  p.drawLine(r.topRight(), r.bottomRight());
-  const QRect in = r.adjusted(1, 1, -1, -1);
-  p.setPen(raised ? face.lighter(110) : mid);
-  p.drawLine(in.topLeft(), in.topRight());
-  p.drawLine(in.topLeft(), in.bottomLeft());
-  p.setPen(raised ? mid : face.lighter(110));
-  p.drawLine(in.bottomLeft(), in.bottomRight());
-  p.drawLine(in.topRight(), in.bottomRight());
+QColor blend(const QColor& a, const QColor& b, double t) {
+  return QColor(qRound(a.red() * (1 - t) + b.red() * t), qRound(a.green() * (1 - t) + b.green() * t), qRound(a.blue() * (1 - t) + b.blue() * t));
 }
 }  // namespace
 
@@ -44,10 +31,22 @@ AppFrame::AppFrame(ShellContext& context, desktop::WindowId id, QWidget* content
   content_->setMouseTracking(true);
   content_->installEventFilter(this);
   content_->show();
+  ui::applyFluentStyle(content_, ctx_);
+  // Soft shadow around the window (skipped in low-end "reduced graphics" mode and when maximised; see layoutContent()).
+  auto* shadow = new QGraphicsDropShadowEffect(this);
+  shadow->setBlurRadius(22);
+  shadow->setOffset(0, 5);
+  shadow->setColor(QColor(0, 0, 0, 90));
+  setGraphicsEffect(shadow);
   connect(&ctx_.themes(), &ThemeManager::themeChanged, this, [this] {
     layoutContent();
     update();
   });
+}
+
+bool AppFrame::rounded() const {
+  const desktop::Window* w = ctx_.windows().find(id_);
+  return w != nullptr && w->state == desktop::WindowState::Normal;
 }
 
 bool AppFrame::eventFilter(QObject* obj, QEvent* ev) {
@@ -74,12 +73,11 @@ QRect AppFrame::titleRect() const {
 
 QRect AppFrame::buttonRect(Hit which) const {
   const QRect t = titleRect();
-  const int y = t.top() + (kTitleH - kBtnH) / 2;
-  const int right = t.right() - 2;
+  const int right = t.right() + 1;
   switch (which) {
-    case Hit::Close: return QRect(right - kBtnW + 1, y, kBtnW, kBtnH);
-    case Hit::Maximize: return QRect(right - 2 * kBtnW - kBtnGap - 1, y, kBtnW, kBtnH);
-    case Hit::Minimize: return QRect(right - 3 * kBtnW - kBtnGap - 1 - kBtnGap + 1, y, kBtnW, kBtnH);
+    case Hit::Close: return QRect(right - kBtnW, t.top(), kBtnW, kTitleH);
+    case Hit::Maximize: return QRect(right - 2 * kBtnW, t.top(), kBtnW, kTitleH);
+    case Hit::Minimize: return QRect(right - 3 * kBtnW, t.top(), kBtnW, kTitleH);
     default: return {};
   }
 }
@@ -111,61 +109,81 @@ AppFrame::Hit AppFrame::hitTest(const QPoint& p, unsigned* edges) const {
 void AppFrame::paintEvent(QPaintEvent*) {
   const desktop::Window* w = ctx_.windows().find(id_);
   if (w == nullptr) return;
-  const core::Palette pal = desktop::resolvePalette(ctx_.themes().effective());
-  const QColor face(QString::fromStdString(pal.background));
-  const QColor accent(QString::fromStdString(pal.accent));
+  const ui::Tokens tk = ui::Tokens::forTheme(ctx_.themes().effective());
   const bool focused = ctx_.windows().focused() == id_;
+  const bool round = rounded();
   QPainter p(this);
-  p.fillRect(rect(), face);
+  p.setRenderHint(QPainter::Antialiasing);
+  // Surface (mica-style base) with a hairline border; the border is a little stronger on the active window.
+  const QColor edge = focused ? blend(tk.border, tk.muted, 0.35) : tk.border;
+  const QRectF outer = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+  const double radius = round ? ui::kFrameRadius : 0;
+  p.setPen(hasChrome() && border() > 0 ? QPen(edge, 1) : Qt::NoPen);
+  p.setBrush(tk.window);
+  p.drawRoundedRect(outer, radius, radius);
   if (!hasChrome()) return;
-  const int b = border();
-  if (b > 0) {
-    bevel(p, rect().adjusted(0, 0, -1, -1), true, face);
-  }
-  // Title bar: accent gradient when active, grey when not.
+
   const QRect t = titleRect();
-  QLinearGradient g(t.topLeft(), t.topRight());
-  if (focused) {
-    g.setColorAt(0, accent);
-    g.setColorAt(1, accent.lighter(190));
-  } else {
-    g.setColorAt(0, QColor("#808080"));
-    g.setColorAt(1, QColor("#B8B8B8"));
-  }
-  p.fillRect(t, g);
-  QFont f = p.font();
-  f.setBold(true);
-  p.setFont(f);
+  // App tile (same colours as the taskbar tile) + title.
+  QString appName = QString::fromStdString(w->title);
+  QString glyph;
+  if (const AppDescriptor* app = ctx_.registry().find(QString::fromStdString(w->appId))) glyph = style::glyphFor(app->glyph, app->name);
+  else glyph = style::glyphFor({}, appName);
+  const QRect tile(t.left() + 12, t.top() + (kTitleH - 18) / 2, 18, 18);
+  p.setPen(Qt::NoPen);
+  p.setBrush(style::tileColor(QString::fromStdString(w->appId)));
+  p.drawRoundedRect(tile, 5, 5);
+  QFont gf = p.font();
+  gf.setPixelSize(10);
+  gf.setBold(true);
+  p.setFont(gf);
   p.setPen(Qt::white);
-  const QRect textRect(t.left() + 6, t.top(), buttonRect(Hit::Minimize).left() - t.left() - 10, t.height());
-  p.drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, p.fontMetrics().elidedText(QString::fromStdString(w->title), Qt::ElideRight, textRect.width()));
-  // System buttons.
+  p.drawText(tile, Qt::AlignCenter, glyph);
+
+  QFont f = p.font();
+  f.setBold(false);
+  f.setPixelSize(12);
+  p.setFont(f);
+  p.setPen(focused ? tk.text : tk.muted);
+  const QRect textRect(tile.right() + 9, t.top(), buttonRect(Hit::Minimize).left() - tile.right() - 14, t.height());
+  p.drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, p.fontMetrics().elidedText(appName, Qt::ElideRight, textRect.width()));
+
+  // Caption buttons: flat, hover fill, red close (as in Windows 11).
   for (const Hit h : {Hit::Minimize, Hit::Maximize, Hit::Close}) {
-    const QRect r = buttonRect(h);
-    const bool down = pressedButton_ == h && hoverButton_ == h;
-    p.fillRect(r, face);
-    bevel(p, r.adjusted(0, 0, -1, -1), !down, face);
-    p.setPen(QPen(Qt::black, 1));
-    const QPoint off = down ? QPoint(1, 1) : QPoint(0, 0);
-    const QRect g2 = r.adjusted(4, 3, -5, -4).translated(off);
+    QRect r = buttonRect(h);
+    const bool hover = hoverButton_ == h, down = pressedButton_ == h && hover;
+    QColor fg = focused ? tk.text : tk.muted;
+    if (hover || down) {
+      QColor bg = h == Hit::Close ? tk.danger : tk.cardHover;
+      if (down) bg = h == Hit::Close ? tk.danger.darker(120) : tk.border;
+      p.setPen(Qt::NoPen);
+      p.setBrush(bg);
+      if (h == Hit::Close && round) {  // keep the window's rounded top-right corner
+        QPainterPath path;
+        path.addRoundedRect(QRectF(r), ui::kFrameRadius - 1, ui::kFrameRadius - 1);
+        path.addRect(QRectF(r.left(), r.top() + ui::kFrameRadius, r.width(), r.height() - ui::kFrameRadius));
+        path.addRect(QRectF(r.left(), r.top(), r.width() - ui::kFrameRadius, r.height()));
+        p.drawPath(path.simplified());
+      } else {
+        p.drawRect(r);
+      }
+      if (h == Hit::Close) fg = Qt::white;
+    }
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(fg, 1.0));
+    const QPointF c = QRectF(r).center();
     if (h == Hit::Minimize) {
-      p.fillRect(QRect(g2.left(), g2.bottom() - 1, 6, 2), Qt::black);
+      p.drawLine(QPointF(c.x() - 5, c.y() + 0.5), QPointF(c.x() + 5, c.y() + 0.5));
     } else if (h == Hit::Maximize) {
       if (w->state == desktop::WindowState::Maximized) {
-        p.drawRect(QRect(g2.left() + 2, g2.top(), 5, 4));
-        p.drawLine(g2.left() + 2, g2.top() + 1, g2.left() + 7, g2.top() + 1);
-        p.drawRect(QRect(g2.left(), g2.top() + 3, 5, 4));
-        p.drawLine(g2.left(), g2.top() + 4, g2.left() + 5, g2.top() + 4);
+        p.drawRoundedRect(QRectF(c.x() - 5, c.y() - 2.5, 7.5, 7.5), 1.5, 1.5);
+        p.drawPolyline(QPolygonF({QPointF(c.x() - 2.5, c.y() - 2.5), QPointF(c.x() - 2.5, c.y() - 5), QPointF(c.x() + 5, c.y() - 5), QPointF(c.x() + 5, c.y() + 2.5), QPointF(c.x() + 2.5, c.y() + 2.5)}));
       } else {
-        p.drawRect(QRect(g2.left(), g2.top(), 7, 6));
-        p.drawLine(g2.left(), g2.top() + 1, g2.left() + 7, g2.top() + 1);
+        p.drawRoundedRect(QRectF(c.x() - 5, c.y() - 5, 10, 10), 1.5, 1.5);
       }
     } else {
-      QPen pen(Qt::black, 2);
-      pen.setCapStyle(Qt::FlatCap);
-      p.setPen(pen);
-      p.drawLine(g2.left() + 1, g2.top(), g2.left() + 6, g2.top() + 6);
-      p.drawLine(g2.left() + 6, g2.top(), g2.left() + 1, g2.top() + 6);
+      p.drawLine(QPointF(c.x() - 5, c.y() - 5), QPointF(c.x() + 5, c.y() + 5));
+      p.drawLine(QPointF(c.x() + 5, c.y() - 5), QPointF(c.x() - 5, c.y() + 5));
     }
   }
 }
@@ -174,6 +192,24 @@ void AppFrame::layoutContent() {
   const int b = border();
   const int top = hasChrome() ? b + kTitleH : 0;
   content_->setGeometry(b, top, std::max(0, width() - 2 * b), std::max(0, height() - top - b));
+  // Rounded bottom corners for the content (the frame itself is painted anti-aliased); none when maximised/fullscreen.
+  if (rounded() && content_->width() > 2 * ui::kFrameRadius && content_->height() > 2 * ui::kFrameRadius) {
+    QBitmap mask(content_->size());
+    mask.fill(Qt::color0);
+    QPainter mp(&mask);
+    mp.setRenderHint(QPainter::Antialiasing, false);
+    mp.setBrush(Qt::color1);
+    mp.setPen(Qt::NoPen);
+    const int r = ui::kFrameRadius - 1;
+    QPainterPath path;
+    path.addRoundedRect(QRectF(content_->rect()).adjusted(0, -r - 1, 0, 0), r, r);  // top corners fall outside the mask
+    mp.drawPath(path);
+    mp.end();
+    content_->setMask(mask);
+  } else {
+    content_->clearMask();
+  }
+  if (auto* fx = qobject_cast<QGraphicsDropShadowEffect*>(graphicsEffect())) fx->setEnabled(rounded() && !ctx_.themes().effective().reducedGraphics);
 }
 
 void AppFrame::resizeEvent(QResizeEvent*) { layoutContent(); }
