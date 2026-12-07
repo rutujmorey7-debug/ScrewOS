@@ -1,0 +1,6 @@
+// Only the locked first-boot account, in its own local active session, may run the setup helper without a password.
+// The helper itself refuses to do anything once setup is complete or a user account exists.
+polkit.addRule(function(action, subject) {
+  if (action.id == "org.screwos.hello.apply" && subject.user == "screw-hello" && subject.local && subject.active)
+    return polkit.Result.YES;
+});

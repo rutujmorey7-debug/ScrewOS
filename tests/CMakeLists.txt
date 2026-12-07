@@ -158,3 +158,13 @@ endif()
 if(TARGET screw-explorer)
   add_test(NAME explorer_open_file COMMAND sh ${CMAKE_SOURCE_DIR}/tests/scripts/explorer_open_file.sh $<TARGET_FILE:screw-explorer>)
 endif()
+
+if(TARGET screw-hello-helper)
+  add_test(NAME hello_helper COMMAND bash ${CMAKE_SOURCE_DIR}/tests/scripts/hello_helper.sh $<TARGET_FILE:screw-hello-helper>)
+  set_tests_properties(hello_helper PROPERTIES PASS_REGULAR_EXPRESSION "ALL PASSED" SKIP_RETURN_CODE 77)
+endif()
+
+if(TARGET screw-hello AND TARGET screw-hello-helper)
+  add_test(NAME hello_wizard_e2e COMMAND bash ${CMAKE_SOURCE_DIR}/tests/scripts/hello_wizard_smoke.sh $<TARGET_FILE:screw-hello> $<TARGET_FILE:screw-hello-helper>)
+  set_tests_properties(hello_wizard_e2e PROPERTIES PASS_REGULAR_EXPRESSION "WIZARD E2E PASSED" SKIP_RETURN_CODE 77 TIMEOUT 120)
+endif()

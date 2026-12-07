@@ -31,7 +31,7 @@ has packages && { log packages
   sh_chroot "apt-get update -qq && apt-get install -y -qq $PKGS"; }
 has compile && { log compile; cmake -S "$ROOT" -B "$ROOT/build/iso-release" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSCREW_BUILD_TESTS=OFF -DCMAKE_INSTALL_PREFIX=/usr ${SCREW_LLAMA_DIR:+-DSCREW_LLAMA_DIR=$SCREW_LLAMA_DIR}; cmake --build "$ROOT/build/iso-release"; }
 has install && { log install; DESTDIR="$R" cmake --install "$ROOT/build/iso-release" --strip >/dev/null
-  cp -a "$ROOT/config/rootfs/." "$R/"; chmod 0755 "$R"/usr/sbin/screw-install "$R"/usr/sbin/screw-install-model; }
+  cp -a "$ROOT/config/rootfs/." "$R/"; chmod 0755 "$R"/usr/sbin/screw-install "$R"/usr/sbin/screw-install-model "$R"/usr/lib/screw/tty1-login; }
 has kryoffice && { log kryoffice
   # KryOffice (kryoffice/) is a separate, long build: point KRYOFFICE_DEB at the .deb made by kryoffice/scripts/package.sh.
   if [ -n "${KRYOFFICE_DEB:-}" ] && [ -f "$KRYOFFICE_DEB" ]; then
@@ -44,6 +44,9 @@ has configure && { log configure
     systemd-sysusers
     id screw >/dev/null 2>&1 || useradd -m -s /bin/bash -G sudo,audio,video,plugdev,netdev,screw-ai screw
     passwd -d screw >/dev/null
+    id screw-hello >/dev/null 2>&1 || useradd -r -m -d /var/lib/screw-hello -s /bin/bash -G video,audio,netdev -c 'SCREW OS Setup' screw-hello
+    passwd -l screw-hello >/dev/null
+    cp -a /etc/skel/.bash_profile /var/lib/screw-hello/ && chown screw-hello:screw-hello /var/lib/screw-hello/.bash_profile
     install -d -m 0755 $PFROOT; screw-appfs --root $PFROOT init >/dev/null 2>&1 || true
     systemctl enable screw-aid.service NetworkManager.service systemd-resolved.service
     echo screwos > /etc/hostname
