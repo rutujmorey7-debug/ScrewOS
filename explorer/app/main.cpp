@@ -1,5 +1,6 @@
 // SCREW Explorer - entry point.
 //   screw-explorer [--smoke] [--screenshot <png>] [path]
+//   --smoke-open  like --smoke, then open the first file in the folder as a double-click would (for tests)
 //   --smoke       show the window, render once, verify it listed something, exit (for tests)
 #include <QApplication>
 #include <QDir>
@@ -17,10 +18,11 @@
 int main(int argc, char** argv) {
   QApplication app(argc, argv);
   QString start = QDir::homePath();
-  bool smoke = false;
+  bool smoke = false, smokeOpen = false;
   QString shot;
   for (int i = 1; i < argc; ++i) {
     if (std::strcmp(argv[i], "--smoke") == 0) smoke = true;
+    else if (std::strcmp(argv[i], "--smoke-open") == 0) smoke = smokeOpen = true;
     else if (std::strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) shot = argv[++i];
     else if (argv[i][0] == '/') start = argv[i];
   }
@@ -41,6 +43,16 @@ int main(int argc, char** argv) {
       }
       std::cout << "explorer smoke: path=" << window.currentPath().toStdString() << " rows=" << window.rowCount()
                 << " tabs=" << window.tabCount() << "\n";
+      if (smokeOpen) {
+        const int row = window.firstFileRow();
+        if (row < 0) {
+          QApplication::exit(4);
+          return;
+        }
+        window.activateRow(row);
+        QTimer::singleShot(800, [] { QApplication::exit(0); });  // give xdg-open time to start
+        return;
+      }
       QApplication::exit(window.rowCount() > 0 ? 0 : 3);
     });
   }

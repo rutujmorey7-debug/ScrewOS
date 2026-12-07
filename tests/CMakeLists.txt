@@ -154,3 +154,7 @@ if(TARGET screw-aid AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/data/tiny-random.ggu
            ${CMAKE_CURRENT_SOURCE_DIR}/data/tiny-random.gguf $<TARGET_FILE:aid_sandbox_probe>)
   set_tests_properties(aid_service_smoke PROPERTIES PASS_REGULAR_EXPRESSION "AID SERVICE SMOKE OK|SKIP" TIMEOUT 120)
 endif()
+
+if(TARGET screw-explorer)
+  add_test(NAME explorer_open_file COMMAND sh ${CMAKE_SOURCE_DIR}/tests/scripts/explorer_open_file.sh $<TARGET_FILE:screw-explorer>)
+endif()

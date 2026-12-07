@@ -3,6 +3,8 @@
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QProcess>
+#include <QStandardPaths>
 #include <QDir>
 #include <QDockWidget>
 #include <QFileInfo>
@@ -234,23 +236,48 @@ void ExplorerWindow::addTab(const QString& path) {
   }
   const int idx = tabs_->addTab(p->widget, QFileInfo(path).fileName().isEmpty() ? "/" : QFileInfo(path).fileName());
   tabs_->setCurrentIndex(idx);
-  connect(p->view, &QTableView::doubleClicked, this, [this](const QModelIndex& i) {
-    if (const auto* e = pane()->model->entryAt(i.row())) {
-      if (e->isEnterable()) {
-        navigate(q(e->path));
-      } else {
-        updatePreview();
-      }
-    }
-  });
+  connect(p->view, &QTableView::doubleClicked, this, [this](const QModelIndex& i) { activateRow(i.row()); });
   connect(p->list, &QListView::doubleClicked, this, [this](const QModelIndex& i) {
     if (const auto* e = pane()->model->entryAt(i.row())) {
       if (e->isEnterable()) navigate(q(e->path));
+      else openFile(q(e->path));
     }
   });
   connect(p->view->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] { updatePreview(); });
   reload();
   setViewMode(mode_);
+}
+
+// Opens a regular file with the user's default application (xdg-open: honours ~/.config/mimeapps.list, which Settings > Default apps writes).
+void ExplorerWindow::openFile(const QString& path) {
+  const QFileInfo fi(path);
+  if (!fi.isFile()) return;
+  if (!fi.isReadable()) {
+    status_->setText("Cannot open " + fi.fileName() + ": permission denied");
+    return;
+  }
+  // Started directly (not through QDesktopServices) so it behaves the same on every Qt platform plugin.
+  const QString opener = QStandardPaths::findExecutable("xdg-open");
+  if (!opener.isEmpty() && QProcess::startDetached(opener, {fi.absoluteFilePath()})) status_->setText("Opening " + fi.fileName());
+  else status_->setText("Cannot open " + fi.fileName() + ": xdg-open is not available");
+}
+
+void ExplorerWindow::activateRow(int row) {
+  if (const auto* e = pane()->model->entryAt(row)) {
+    if (e->isEnterable()) {
+      navigate(q(e->path));
+    } else {
+      updatePreview();
+      openFile(q(e->path));
+    }
+  }
+}
+
+int ExplorerWindow::firstFileRow() const {
+  for (int r = 0; r < pane()->model->rowCount(); ++r)
+    if (const auto* e = pane()->model->entryAt(r))
+      if (!e->isEnterable()) return r;
+  return -1;
 }
 
 void ExplorerWindow::navigate(const QString& path) {
@@ -385,7 +412,11 @@ void ExplorerWindow::showContextMenu(const QPoint& globalPos) {
   const bool any = !sel.isEmpty();
   bool canEnter = false;
   if (one) canEnter = QFileInfo(sel.front()).isDir();
-  menu.addAction("Open", this, [this, sel] { if (QFileInfo(sel.front()).isDir()) navigate(sel.front()); })->setEnabled(one && canEnter);
+  const bool isFile = one && QFileInfo(sel.front()).isFile();
+  menu.addAction("Open", this, [this, sel] {
+    if (QFileInfo(sel.front()).isDir()) navigate(sel.front());
+    else openFile(sel.front());
+  })->setEnabled(one && (canEnter || isFile));
   menu.addAction("Open in new tab", this, [this, sel] { addTab(sel.front()); setViewMode(mode_); })->setEnabled(one && canEnter);
   menu.addSeparator();
   menu.addAction("Cut", this, [this] { doCopy(true); })->setEnabled(any);

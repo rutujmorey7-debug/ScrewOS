@@ -47,6 +47,12 @@ class ExplorerWindow : public QMainWindow {
   Pane* pane() const;
   void addTab(const QString& path);
   void navigate(const QString& path);
+  void openFile(const QString& path);
+ public:
+  /// Same as double-clicking a row (also used by the smoke test).
+  void activateRow(int row);
+  int firstFileRow() const;
+ private:
   void reload();
   QStringList selectedPaths() const;
   void updatePreview();

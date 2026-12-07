@@ -16,3 +16,15 @@
 | Phase 8 sizes/RAM, Phase 9 tests (DOCX/XLSX/PPTX/PDF, double-click, reboot) | **Not possible until a real build exists** |
 
 Next step: run `kryoffice/scripts/build.sh` on a suitable machine (or CI), then `package.sh <tree> <version>`, then fix whatever the first real build reports.
+
+## Assessment against the "fully functional office suite" brief (2026-12-07)
+
+- The brief assumes a built, working KryOffice. **There is no build yet** (see above), so no editor feature has been run, and none is claimed.
+- Writer/Sheets/Slides editing, formulas, charts, track changes, DOCX/XLSX/PPTX/PDF import and export, spell checking, autosave and
+  recovery are features of the upstream ONLYOFFICE engines. They are expected to exist after a build but are **unverified**; they were not
+  re-implemented and must not be reported as tested until the acceptance workflows have been run on a real build.
+- Not feasible to build in the SCREW OS dev sandbox (2 cores / 7 GB / 22 GB free).
+- Done on the SCREW OS side: Explorer double-click / context-menu "Open" now opens a file through `xdg-open`, i.e. the user's default app from
+  `mimeapps.list` (before this the Explorer only previewed files). Automated test `explorer_open_file` (fake xdg-open; no-opener case).
+- Next, once a build exists: headless conversion tests with upstream's `x2t` (DOCX/XLSX/PPTX <-> PDF, invalid and truncated files), then the
+  GUI workflows of section 10 of the brief.
