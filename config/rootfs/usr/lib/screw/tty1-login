@@ -17,6 +17,6 @@ elif [ -x /usr/libexec/screw-hello-helper ] && ! grep -qw 'screw.nohello=1' /pro
   user=screw-hello
 fi
 if [ -n "$user" ]; then
-  exec /sbin/agetty -o '-p -f -- \\u' --noclear --autologin "$user" "$TTY" "${TERM:-linux}"
+  exec /sbin/agetty -o '-p -f -- \u' --noclear --autologin "$user" "$TTY" "${TERM:-linux}"
 fi
 exec /sbin/agetty --noclear "$TTY" "${TERM:-linux}"
