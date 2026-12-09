@@ -27,6 +27,7 @@ SettingsPage* createOtherUsersPage(const QString& passwdPath, const QString& gro
 void registerAccountsPages(Catalog& catalog);
 void registerTimeLanguagePages(Catalog& catalog);
 void registerAppsPages(Catalog& catalog);
+void registerDeveloperPages(Catalog& catalog);
 void registerNetworkPages(Catalog& catalog);
 void registerBluetoothPages(Catalog& catalog);
 void registerDisplayPage(Catalog& catalog);
@@ -45,6 +46,7 @@ inline void registerAllPages(Catalog& catalog) {
   registerNetworkPages(catalog);
   registerPersonalizationPages(catalog);
   registerAppsPages(catalog);
+  registerDeveloperPages(catalog);
   registerAccountsPages(catalog);
   registerTimeLanguagePages(catalog);
 }

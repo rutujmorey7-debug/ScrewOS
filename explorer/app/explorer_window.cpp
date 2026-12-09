@@ -33,7 +33,11 @@
 #include <algorithm>
 #include <atomic>
 
+#include <QMimeDatabase>
+#include <QMimeType>
+
 #include "directory_model.h"
+#include "settings/app_entries.h"
 #include "screw/appfs/screw_appfs.h"
 #include "screw/core/palette.h"
 #include "screw/core/permissions.h"
@@ -405,6 +409,57 @@ void ExplorerWindow::syncTree() {
   tree_->scrollTo(idx);
 }
 
+// "Open with" for a single regular file (candidates = installed applications that declare the file's MIME type), plus
+// "Open in Visual Studio Code" for files and folders when VS Code is installed. Nothing is shown that cannot work.
+void ExplorerWindow::addOpenWithMenus(QMenu& menu, const QStringList& sel) {
+  using namespace screw::settings;
+  if (sel.size() != 1) return;
+  const QFileInfo fi(sel.front());
+  const QString codeExe = QStandardPaths::findExecutable("code");
+  if (!codeExe.isEmpty() && (fi.isFile() || fi.isDir())) {
+    const QString target = fi.absoluteFilePath();
+    menu.addAction("Open in Visual Studio Code", this, [this, codeExe, target] {
+      if (QProcess::startDetached(codeExe, {target})) status_->setText("Opening in Visual Studio Code");
+      else status_->setText("Could not start Visual Studio Code");
+    });
+  }
+  if (!fi.isFile()) return;
+  const QMimeType mt = QMimeDatabase().mimeTypeForFile(fi);
+  const QString mime = mt.name();
+  const QList<AppEntry> all = scanApplications(defaultApplicationDirs(), userApplicationsDir());
+  QList<AppEntry> apps;
+  for (const AppEntry& a : MimeDefaults::candidates(mime, all))
+    if (!a.noDisplay && !a.hidden && !a.terminal && !execArgv(a.exec).isEmpty()) apps << a;
+  MimeDefaults defaults;
+  const QString current = defaults.defaultFor(mime);
+  const QString path = fi.absoluteFilePath();
+  QMenu* sub = menu.addMenu("Open with");
+  for (const AppEntry& a : apps) {
+    QAction* act = sub->addAction(a.name + (a.id == current ? "  (default)" : ""));
+    connect(act, &QAction::triggered, this, [this, a, path] {
+      QStringList argv = execArgv(a.exec);
+      const QString prog = argv.takeFirst();
+      const QString exe = QStandardPaths::findExecutable(prog);
+      if (!exe.isEmpty() && QProcess::startDetached(exe, argv + QStringList{path})) status_->setText("Opening with " + a.name);
+      else status_->setText("Could not start " + a.name);
+    });
+  }
+  if (apps.isEmpty()) sub->addAction("No installed application declares " + mime)->setEnabled(false);
+  if (!apps.isEmpty()) {
+    sub->addSeparator();
+    QMenu* always = sub->addMenu("Always open " + mt.preferredSuffix().prepend(".") + " files with");
+    for (const AppEntry& a : apps) {
+      connect(always->addAction(a.name), &QAction::triggered, this, [this, a, mime] {
+        MimeDefaults d;
+        QString err;
+        if (d.setDefault(mime, a.id, &err)) status_->setText(a.name + " is now the default for " + mime);
+        else QMessageBox::warning(this, "Default application", err);
+      });
+    }
+  }
+  menu.addAction("File type: " + (mt.comment().isEmpty() ? mime : mt.comment()) + " (" + mime + ")")->setEnabled(false);
+}
+
 void ExplorerWindow::showContextMenu(const QPoint& globalPos) {
   const QStringList sel = selectedPaths();
   QMenu menu(this);
@@ -417,6 +472,7 @@ void ExplorerWindow::showContextMenu(const QPoint& globalPos) {
     if (QFileInfo(sel.front()).isDir()) navigate(sel.front());
     else openFile(sel.front());
   })->setEnabled(one && (canEnter || isFile));
+  addOpenWithMenus(menu, sel);
   menu.addAction("Open in new tab", this, [this, sel] { addTab(sel.front()); setViewMode(mode_); })->setEnabled(one && canEnter);
   menu.addSeparator();
   menu.addAction("Cut", this, [this] { doCopy(true); })->setEnabled(any);

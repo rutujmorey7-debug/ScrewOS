@@ -11,6 +11,7 @@ class QPlainTextEdit;
 class QTabWidget;
 class QTableView;
 class QLabel;
+class QMenu;
 class QAction;
 class QFileSystemModel;
 class QTreeView;
@@ -66,6 +67,7 @@ class ExplorerWindow : public QMainWindow {
   void doSearch();
   void doDiskUsage();
   void showContextMenu(const QPoint& globalPos);
+  void addOpenWithMenus(QMenu& menu, const QStringList& sel);
   void syncTree();
   bool reportResult(const QString& title, const screw::explorer::OperationResult& r);
 
