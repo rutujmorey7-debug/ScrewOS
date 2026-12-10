@@ -1,0 +1,5 @@
+add_library(screw_linuxpkg STATIC pkg_core.cpp pkg_core.h)
+target_include_directories(screw_linuxpkg PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(screw_linuxpkg PUBLIC Qt6::Core)
+screw_target_warnings(screw_linuxpkg)
+add_subdirectory(app)

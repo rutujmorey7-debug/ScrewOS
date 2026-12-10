@@ -25,5 +25,23 @@ FPR=$(gpg --with-colons --fingerprint | awk -F: '/^fpr:/{print $10; exit}'); gpg
 grep -q "Signed-By: /usr/share/keyrings/microsoft.gpg" "$R/etc/apt/sources.list.d/vscode.sources" && [ -s "$R/usr/share/keyrings/microsoft.gpg" ] && ok "repository file and keyring written" || bad "repo files"
 "$H" --test-root "$R" --key-file /etc/hostname --pin "$FPR" vscode-setup >/dev/null 2>&1 && bad "non-key accepted" || ok "non-key file refused"
 "$H" key-file-without-root >/dev/null 2>&1; "$H" --key-file x vscode-setup >/dev/null 2>&1 && bad "test option without test-root" || ok "test options need --test-root"
+# deb-install / snap-install: staging, validation, refusal of look-alikes
+D=$(mktemp -d); mkdir -p "$D/pkg/DEBIAN"
+printf 'Package: screw-test-pkg\nVersion: 1.0\nArchitecture: all\nMaintainer: t <t@example.invalid>\nDescription: test\n' >"$D/pkg/DEBIAN/control"
+dpkg-deb --build "$D/pkg" "$D/good.deb" >/dev/null 2>&1
+"$H" --simulate --test-root "$R" deb-install "$D/good.deb" >"$R/out2" 2>&1 && ok "deb-install (simulated) accepts a real .deb" || { bad "deb-install real deb"; cat "$R/out2"; }
+[ -z "$(ls "$R/var/lib/screw/staging" 2>/dev/null)" ] && ok "staged copy is removed afterwards" || bad "staging not cleaned"
+echo "not a package" >"$D/fake.deb"; ln -s "$D/good.deb" "$D/link.deb"; cp "$D/good.deb" "$D/good.txt"
+for f in "$D/fake.deb" "$D/link.deb" "$D/good.txt" "good.deb" "$D/../$(basename "$D")/good.deb" "$D/missing.deb" "/etc"; do
+  "$H" --simulate --test-root "$R" deb-install "$f" >/dev/null 2>&1 && bad "deb-install accepted: $f" || ok "deb-install refused: $f"
+done
+"$H" --simulate --test-root "$R" deb-install >/dev/null 2>&1 && bad "deb-install without path" || ok "deb-install needs exactly one path"
+if command -v mksquashfs >/dev/null; then
+  mkdir "$D/sq" && echo x >"$D/sq/f" && mksquashfs "$D/sq" "$D/t.snap" -quiet -no-progress >/dev/null 2>&1
+  "$H" --simulate --test-root "$R" snap-install "$D/t.snap" >/dev/null 2>&1 && ok "snap-install (simulated) validates a squashfs" || bad "snap-install real squashfs"
+  cp "$D/good.deb" "$D/bad.snap"; "$H" --simulate --test-root "$R" snap-install "$D/bad.snap" >/dev/null 2>&1 && bad "deb accepted as snap" || ok "snap-install refuses a non-squashfs"
+fi
+grep -q "deb-install FAILED refused" "$R/var/log/screw/admin.log" && ok "refusals are audited" || bad "refusal audit"
+rm -rf "$D"
 rm -rf "$R" "$G"
 [ $fails = 0 ] && echo "ALL PASSED" || { echo "$fails FAILED"; exit 1; }

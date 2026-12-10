@@ -1,0 +1,8 @@
+# System defaults for SCREW OS. A user's ~/.config/mimeapps.list (Settings > Default apps) always takes precedence.
+[Default Applications]
+application/vnd.debian.binary-package=screw-pkg-installer.desktop
+application/vnd.flatpak=screw-pkg-installer.desktop
+application/vnd.flatpak.ref=screw-pkg-installer.desktop
+application/vnd.snap=screw-pkg-installer.desktop
+application/vnd.appimage=screw-appimage-launcher.desktop
+application/x-iso9660-appimage=screw-appimage-launcher.desktop

@@ -6,9 +6,10 @@
 //  - output is plain progress lines on stdout; the exit code tells success (0) or failure.
 //
 //   screw-admin-helper [--simulate] [--test-root DIR --key-file F --pin FPR] OP [ID]
-//   OPs: pkg-install ID | pkg-remove ID | apt-update | vscode-setup | list-sets
+//   OPs: pkg-install ID | pkg-remove ID | apt-update | vscode-setup | deb-install PATH | snap-install PATH | list-sets
 #include <fcntl.h>
 #include <pwd.h>
+#include <strings.h>
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -146,6 +147,52 @@ int aptInstallOrRemove(bool install, const PkgSet& s) {
   return run(cmd);
 }
 
+
+// Copies a user-supplied package into a root-owned staging folder before anything reads it as root. This defeats swap-after-check
+// (symlink/TOCTOU) tricks: only the staged copy is ever handed to apt/snap. The caller must own the file or it must be world-readable,
+// so the helper cannot be used to read files the user could not read.
+bool stagePackage(const std::string& src, const std::string& magic, const std::string& ext, std::string* staged, std::string* err) {
+  if (src.empty() || src[0] != '/' || src.size() > 4000 || src.find('\0') != std::string::npos) { *err = "path must be absolute"; return false; }
+  for (size_t i = 0; i + 1 < src.size(); ++i)
+    if (src.compare(i, 4, "/../") == 0) { *err = "path must not contain '..'"; return false; }
+  if (src.size() >= 3 && src.compare(src.size() - 3, 3, "/..") == 0) { *err = "path must not contain '..'"; return false; }
+  if (src.size() <= ext.size() || strcasecmp(src.c_str() + src.size() - ext.size(), ext.c_str()) != 0) { *err = "expected a " + ext + " file"; return false; }
+  const int in = open(src.c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+  if (in < 0) { *err = "cannot open the file"; return false; }
+  struct stat st {};
+  if (fstat(in, &st) != 0 || !S_ISREG(st.st_mode)) { close(in); *err = "not a regular file"; return false; }
+  const char* pk = std::getenv("PKEXEC_UID");
+  const uid_t caller = pk != nullptr ? static_cast<uid_t>(std::strtoul(pk, nullptr, 10)) : getuid();
+  if (st.st_uid != caller && (st.st_mode & S_IROTH) == 0) { close(in); *err = "the file is not readable by the requesting user"; return false; }
+  if (st.st_size <= 0 || st.st_size > (4LL << 30)) { close(in); *err = "unreasonable file size"; return false; }
+  std::error_code ec;
+  fs::create_directories(P("/var/lib/screw/staging"), ec);
+  chmod(P("/var/lib/screw/staging").c_str(), 0755);
+  std::string tmpl = P("/var/lib/screw/staging/pkg-XXXXXX") + ext;
+  std::vector<char> buf(tmpl.begin(), tmpl.end());
+  buf.push_back('\0');
+  const int out = mkstemps(buf.data(), static_cast<int>(ext.size()));
+  if (out < 0) { close(in); *err = "cannot create a staging file"; return false; }
+  *staged = buf.data();
+  char chunk[65536];
+  ssize_t n;
+  bool first = true, ok = true;
+  while ((n = read(in, chunk, sizeof chunk)) > 0) {
+    if (first) {
+      first = false;
+      if (static_cast<size_t>(n) < magic.size() || memcmp(chunk, magic.data(), magic.size()) != 0) { *err = "the file is not the package type its name claims"; ok = false; break; }
+    }
+    if (write(out, chunk, static_cast<size_t>(n)) != n) { *err = "staging write failed"; ok = false; break; }
+  }
+  if (n < 0) { *err = "read error"; ok = false; }
+  if (first && ok) { *err = "empty file"; ok = false; }
+  close(in);
+  fchmod(out, 0644);
+  close(out);
+  if (!ok) { unlink(staged->c_str()); return false; }
+  return true;
+}
+
 int vscodeSetup(const std::string& keyFile, const std::string& pin) {
   std::string keyPath = keyFile;
   const std::string tmpKey = P("/var/lib/screw/ms-key.asc");
@@ -215,6 +262,25 @@ int main(int argc, char** argv) {
     audit("vscode-setup requested");
     const int rc = vscodeSetup(keyFile, pin);
     finish(op, rc, rc == 0 ? "repository configured" : "code " + std::to_string(rc));
+  }
+  if (op == "deb-install" || op == "snap-install") {
+    if (a.size() != 2) finish(op, 2, "expected exactly one file path");
+    const bool deb = op == "deb-install";
+    std::string staged, err;
+    if (!stagePackage(a[1], deb ? std::string("!<arch>\ndebian-binary") : std::string("hsqs"), deb ? ".deb" : ".snap", &staged, &err)) finish(op, 2, "refused: " + err);
+    audit(op + " " + a[1] + " requested");
+    std::vector<std::string> cmd;
+    if (deb) {
+      cmd = {"/usr/bin/apt-get"};
+      if (g_simulate) cmd.push_back("-s");
+      cmd.insert(cmd.end(), {"-y", "-o", "Dpkg::Options::=--force-confold", "install", "--no-install-recommends", staged});
+    } else {
+      if (g_simulate) { unlink(staged.c_str()); finish(op, 0, "simulated (staged and validated " + a[1] + ")"); }
+      cmd = {"/usr/bin/snap", "install", "--dangerous", staged};
+    }
+    const int rc = run(cmd);
+    unlink(staged.c_str());
+    finish(op, rc == 0 ? 0 : 1, rc == 0 ? a[1] : "exit " + std::to_string(rc) + " for " + a[1]);
   }
   if (op == "pkg-install" || op == "pkg-remove") {
     if (a.size() != 2) finish(op, 2, "expected exactly one package-set id");
