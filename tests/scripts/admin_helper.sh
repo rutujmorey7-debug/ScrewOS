@@ -25,6 +25,9 @@ FPR=$(gpg --with-colons --fingerprint | awk -F: '/^fpr:/{print $10; exit}'); gpg
 grep -q "Signed-By: /usr/share/keyrings/microsoft.gpg" "$R/etc/apt/sources.list.d/vscode.sources" && [ -s "$R/usr/share/keyrings/microsoft.gpg" ] && ok "repository file and keyring written" || bad "repo files"
 "$H" --test-root "$R" --key-file /etc/hostname --pin "$FPR" vscode-setup >/dev/null 2>&1 && bad "non-key accepted" || ok "non-key file refused"
 "$H" key-file-without-root >/dev/null 2>&1; "$H" --key-file x vscode-setup >/dev/null 2>&1 && bad "test option without test-root" || ok "test options need --test-root"
+"$H" --simulate --test-root "$R" wine32-setup >/dev/null 2>&1 && ok "wine32-setup (simulated)" || bad "wine32-setup"
+"$H" --simulate --test-root "$R" wine32-setup x >/dev/null 2>&1 && bad "wine32-setup accepted args" || ok "wine32-setup takes no arguments"
+"$H" --simulate --test-root "$R" pkg-install wine >/dev/null 2>&1 && ok "simulated install of wine set" || bad "wine set"
 # deb-install / snap-install: staging, validation, refusal of look-alikes
 D=$(mktemp -d); mkdir -p "$D/pkg/DEBIAN"
 printf 'Package: screw-test-pkg\nVersion: 1.0\nArchitecture: all\nMaintainer: t <t@example.invalid>\nDescription: test\n' >"$D/pkg/DEBIAN/control"

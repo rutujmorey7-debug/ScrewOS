@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Windows Compatibility Center
+Comment=Wine status, prefixes, installed Windows programs, history and logs
+Exec=screw-wincompat
+Icon=wine
+Terminal=false
+Categories=System;Emulator;

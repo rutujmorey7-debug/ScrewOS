@@ -6,7 +6,7 @@
 //  - output is plain progress lines on stdout; the exit code tells success (0) or failure.
 //
 //   screw-admin-helper [--simulate] [--test-root DIR --key-file F --pin FPR] OP [ID]
-//   OPs: pkg-install ID | pkg-remove ID | apt-update | vscode-setup | deb-install PATH | snap-install PATH | list-sets
+//   OPs: pkg-install ID | pkg-remove ID | apt-update | vscode-setup | wine32-setup | deb-install PATH | snap-install PATH | list-sets
 #include <fcntl.h>
 #include <pwd.h>
 #include <strings.h>
@@ -49,6 +49,8 @@ const std::vector<PkgSet>& sets() {
       {"gdb", {"gdb"}, "GDB debugger"},
       {"sdk-qt6", {"qt6-base-dev"}, "Qt 6 development SDK"},
       {"vscode", {"code"}, "Visual Studio Code (from Microsoft's signed repository)"},
+      {"wine", {"wine", "wine64"}, "Wine (Windows compatibility layer, 64-bit)"},
+      {"winetricks", {"winetricks", "cabextract"}, "Winetricks and cabextract (Windows dependency installer)"},
   };
   return s;
 }
@@ -262,6 +264,17 @@ int main(int argc, char** argv) {
     audit("vscode-setup requested");
     const int rc = vscodeSetup(keyFile, pin);
     finish(op, rc, rc == 0 ? "repository configured" : "code " + std::to_string(rc));
+  }
+  if (op == "wine32-setup") {
+    // Enables the i386 architecture and installs 32-bit Wine from Ubuntu's own repositories (needed for 32-bit Windows programs).
+    if (a.size() != 1) finish(op, 2, "unexpected arguments");
+    audit("wine32-setup requested");
+    int rc = 0;
+    if (g_simulate) { std::cout << "simulated: dpkg --add-architecture i386; apt-get update; apt-get install wine32:i386\n"; finish(op, 0, "simulated"); }
+    if (run({"/usr/bin/dpkg", "--add-architecture", "i386"}) != 0) rc = 1;
+    if (rc == 0 && run({"/usr/bin/apt-get", "update"}) != 0) rc = 1;
+    if (rc == 0 && run({"/usr/bin/apt-get", "-y", "install", "--no-install-recommends", "wine32:i386"}) != 0) rc = 1;
+    finish(op, rc, rc == 0 ? "wine32 installed" : "failed");
   }
   if (op == "deb-install" || op == "snap-install") {
     if (a.size() != 2) finish(op, 2, "expected exactly one file path");

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Windows Compatibility Manager
+Comment=Inspect a Windows program or installer and run it with Wine after confirmation
+Exec=screw-wincompat %f
+Icon=wine
+Terminal=false
+NoDisplay=true
+Categories=System;Emulator;
+MimeType=application/vnd.microsoft.portable-executable;application/x-ms-dos-executable;application/x-msdownload;application/x-msi;application/x-bat;application/bat;text/x-ms-regedit;application/vnd.ms-cab-compressed;

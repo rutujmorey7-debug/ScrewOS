@@ -56,6 +56,7 @@ if(SCREW_BUILD_GUI)
   add_subdirectory(desktop/shell)
   add_subdirectory(hello/app)
   add_subdirectory(linuxpkg)
+  add_subdirectory(wincompat)
 endif()
 
 if(SCREW_BUILD_TESTS)
