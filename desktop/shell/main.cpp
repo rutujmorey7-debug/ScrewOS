@@ -639,7 +639,7 @@ int main(int argc, char** argv) {
           if (asked != 1 || cleared != 0) fail("settings: Clear all must ask first and do nothing when declined");
           std::cout << "settings: " << npages << " pages open, search/back/forward/toggles ok (dialogs asked=" << asked << ", cleared=" << cleared << ")\n";
           if (qEnvironmentVariableIsSet("SCREW_SMOKE_SHOTDIR")) {
-            for (const char* id : {"system.display", "system.sound", "network.wifi", "network.ethernet", "network.vpn", "network.advanced", "devices.bluetooth", "apps.installed", "apps.default", "apps.startup", "accounts.info", "accounts.other", "time.datetime", "time.language", "system.drives"}) {
+            for (const char* id : {"system.display", "system.sound", "network.wifi", "network.ethernet", "network.vpn", "network.advanced", "devices.bluetooth", "apps.installed", "apps.default", "apps.startup", "accounts.info", "accounts.other", "time.datetime", "time.language", "system.drives", "privacy.firewall", "privacy.security", "updates.software", "updates.recovery", "gaming.overview", "accessibility.display", "developer.env"}) {
               sw.navigateTo(id);
               QElapsedTimer et;
               et.start();
@@ -649,6 +649,80 @@ int main(int argc, char** argv) {
           }
           const QPixmap shotp = sw.grab();
           shotp.save(tmp + "/settings.png");
+        }
+        // Phase 5 pages: accessibility toggles, recovery reset, environment variables, firewall/updates/gaming/security construct honestly.
+        // Uses its own settings file so the user's real settings are never touched.
+        {
+          using namespace screw::settings;
+          const QString p5 = tmp + "/phase5";
+          QDir().mkpath(p5);
+          screw::shell::ThemeManager themes5((p5 + "/screw.conf").toStdString());
+          screw::shell::ShellContext ctx5(themes5);
+          screw::settings::Catalog cat5;
+          registerAllPages(cat5);
+          auto make = [&](const char* id) -> SettingsPage* {
+            const PageInfo* pi = cat5.find(id);
+            return pi != nullptr ? pi->create(ctx5) : nullptr;
+          };
+          std::unique_ptr<SettingsPage> acc(make("accessibility.display"));
+          if (!acc) fail("phase5: no accessibility page");
+          else {
+            auto* rm = acc->findChild<SettingsToggle*>("reduceMotion");
+            auto* an = acc->findChild<SettingsToggle*>("animations");
+            auto* tr = acc->findChild<SettingsToggle*>("transparency");
+            auto* sz = acc->findChild<SettingsSlider*>("textSize");
+            if (!rm || !an || !tr || !sz) fail("phase5: accessibility controls missing");
+            else {
+              rm->click(); an->click(); tr->click();
+              sz->slider()->setValue(17);
+              if (!themes5.motion().reducedMotion) fail("phase5: reduce motion did not apply");
+              if (themes5.motion().enabled) fail("phase5: animations toggle did not apply");
+              if (!themes5.theme().reducedGraphics) fail("phase5: transparency toggle did not apply");
+              if (themes5.theme().fontSize != 17) fail("phase5: text size did not apply");
+              if (!QFileInfo::exists(p5 + "/screw.conf")) fail("phase5: accessibility settings were not saved");
+            }
+          }
+          std::unique_ptr<SettingsPage> rec(make("updates.recovery"));
+          if (!rec) fail("phase5: no recovery page");
+          else {
+            int asked = 0;
+            SettingsDialog::autoAnswer = [&](const QString&, const QString&) { ++asked; return false; };
+            rec->findChild<QPushButton*>("resetSettings")->click();
+            if (themes5.theme().fontSize != 17) fail("phase5: declined reset still changed settings");
+            SettingsDialog::autoAnswer = [&](const QString&, const QString&) { ++asked; return true; };
+            rec->findChild<QPushButton*>("resetSettings")->click();
+            SettingsDialog::autoAnswer = nullptr;
+            if (themes5.theme().fontSize == 17 || themes5.motion().reducedMotion || !themes5.motion().enabled) fail("phase5: reset did not restore defaults");
+            if (!QFileInfo::exists(p5 + "/screw.conf.bak")) fail("phase5: reset left no backup");
+            if (asked < 3) fail("phase5: reset did not ask for confirmation");
+          }
+          const QByteArray oldXdg = qgetenv("XDG_CONFIG_HOME");
+          qputenv("XDG_CONFIG_HOME", (p5 + "/xdg").toUtf8());
+          {
+            std::unique_ptr<SettingsPage> env(make("developer.env"));
+            if (!env) fail("phase5: no env page");
+            else {
+              auto* n = env->findChild<QLineEdit*>("envName");
+              auto* v = env->findChild<QLineEdit*>("envValue");
+              if (!n || !v) fail("phase5: env fields missing");
+              else {
+                n->setText("SCREW_SMOKE");
+                v->setText("a \"b\"");
+                for (auto* b : env->findChildren<QPushButton*>()) if (b->text() == "Add") { b->click(); break; }
+                QFile f(p5 + "/xdg/environment.d/50-screw-settings.conf");
+                if (!f.open(QIODevice::ReadOnly) || !QString::fromUtf8(f.readAll()).contains("SCREW_SMOKE=")) fail("phase5: env variable was not written");
+              }
+            }
+          }
+          qputenv("XDG_CONFIG_HOME", oldXdg);
+          for (const char* id : {"privacy.firewall", "privacy.security", "updates.software", "gaming.overview"}) {
+            std::unique_ptr<SettingsPage> pg(make(id));
+            QElapsedTimer waitT;
+            waitT.start();
+            while (pg && waitT.elapsed() < 20000 && pg->findChildren<SettingsCard*>().size() < 2) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+            if (!pg || pg->findChildren<SettingsCard*>().isEmpty()) fail((std::string("phase5: page shows nothing: ") + id).c_str());
+          }
+          std::cout << "settings: phase 5 pages checked (accessibility, recovery reset, env vars, firewall/security/updates/gaming)\n";
         }
         // Display and Sound pages with fake wlr-randr / wpctl / audio player scripts: controls call the right commands,
         // declined confirmations revert, missing tools give an honest "not available" state.

@@ -1,0 +1,13 @@
+[Unit]
+Description=SCREW OS firewall (nftables, only when enabled in Settings)
+ConditionPathExists=/var/lib/screw/firewall.enabled
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/screw/firewall.nft
+
+[Install]
+WantedBy=multi-user.target

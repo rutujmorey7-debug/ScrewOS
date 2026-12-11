@@ -21,6 +21,7 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -53,6 +54,8 @@ const std::vector<PkgSet>& sets() {
       {"ntfs3g", {"ntfs-3g"}, "NTFS driver (ntfs-3g)"},
       {"wine", {"wine", "wine64"}, "Wine (Windows compatibility layer, 64-bit)"},
       {"winetricks", {"winetricks", "cabextract"}, "Winetricks and cabextract (Windows dependency installer)"},
+      {"gamemode", {"gamemode"}, "GameMode (temporary performance tuning for games)"},
+      {"mangohud", {"mangohud"}, "MangoHud (in-game performance overlay)"},
   };
   return s;
 }
@@ -362,6 +365,80 @@ int doUmount(const std::string& target) {
   finish(op, 0, target);
 }
 
+
+// ---- firewall (nftables) -----------------------------------------------------------------------------------------------------
+// One table "inet screw_fw" with a default-deny inbound chain. State lives in two world-readable files so the unprivileged UI can show
+// it without root: /var/lib/screw/firewall.enabled (marker) and /etc/screw/firewall.ports ("tcp 22" lines). screw-firewall.service
+// re-applies /etc/screw/firewall.nft at boot when the marker exists.
+bool validPort(const std::string& proto, const std::string& port) {
+  if (proto != "tcp" && proto != "udp") return false;
+  if (port.empty() || port.size() > 5) return false;
+  for (char c : port) if (c < '0' || c > '9') return false;
+  const int n = std::stoi(port);
+  return n >= 1 && n <= 65535;
+}
+
+std::vector<std::string> readPorts() {
+  std::vector<std::string> out;
+  std::ifstream f(P("/etc/screw/firewall.ports"));
+  std::string l;
+  while (std::getline(f, l)) {
+    const auto sp = l.find(' ');
+    if (sp != std::string::npos && validPort(l.substr(0, sp), l.substr(sp + 1))) out.push_back(l);
+  }
+  return out;
+}
+
+std::string rulesetText(const std::vector<std::string>& ports) {
+  std::string t = "add table inet screw_fw\ndelete table inet screw_fw\ntable inet screw_fw {\n  chain input {\n    type filter hook input priority 0; policy drop;\n"
+                  "    ct state established,related accept\n    ct state invalid drop\n    iifname \"lo\" accept\n"
+                  "    meta l4proto icmp accept\n    meta l4proto ipv6-icmp accept\n    udp sport 67 udp dport 68 accept\n    udp sport 547 udp dport 546 accept\n";
+  for (const auto& p : ports) { const auto sp = p.find(' '); t += "    " + p.substr(0, sp) + " dport " + p.substr(sp + 1) + " accept\n"; }
+  t += "  }\n}\n";
+  return t;
+}
+
+int firewallApply(bool on) {
+  const fs::path marker = P("/var/lib/screw/firewall.enabled");
+  std::error_code ec;
+  if (on) {
+    if (!writeFile(P("/etc/screw/firewall.nft"), rulesetText(readPorts()), 0644)) return 1;
+    if (!g_simulate && run({"/usr/sbin/nft", "-f", P("/etc/screw/firewall.nft")}) != 0) return 1;
+    if (!writeFile(marker, "1\n", 0644)) return 1;
+    return 0;
+  }
+  if (!g_simulate) {
+    // "add" first so "delete" cannot fail when the table is absent.
+    const fs::path tmp = P("/etc/screw/firewall-off.nft");
+    if (!writeFile(tmp, "add table inet screw_fw\ndelete table inet screw_fw\n", 0644)) return 1;
+    const int rc = run({"/usr/sbin/nft", "-f", tmp.string()});
+    fs::remove(tmp, ec);
+    if (rc != 0) return 1;
+  }
+  fs::remove(marker, ec);
+  return 0;
+}
+
+int firewallPort(bool add, const std::string& proto, const std::string& port) {
+  if (!validPort(proto, port)) finish("firewall-port", 2, "invalid protocol or port (refused)");
+  const std::string entry = proto + " " + std::to_string(std::stoi(port));
+  auto ports = readPorts();
+  const auto it = std::find(ports.begin(), ports.end(), entry);
+  if (add) {
+    if (it != ports.end()) return 0;
+    if (ports.size() >= 64) finish("firewall-port", 2, "too many rules (limit 64)");
+    ports.push_back(entry);
+  } else {
+    if (it == ports.end()) return 0;
+    ports.erase(it);
+  }
+  std::string text;
+  for (const auto& p : ports) text += p + "\n";
+  if (!writeFile(P("/etc/screw/firewall.ports"), text, 0644)) return 1;
+  if (fs::exists(P("/var/lib/screw/firewall.enabled"))) return firewallApply(true);  // re-apply with the new list
+  return 0;
+}
+
 int vscodeSetup(const std::string& keyFile, const std::string& pin) {
   std::string keyPath = keyFile;
   const std::string tmpKey = P("/var/lib/screw/ms-key.asc");
@@ -439,6 +516,26 @@ int main(int argc, char** argv) {
   if (op == "umount") {
     if (a.size() != 2) finish(op, 2, "usage: umount MOUNTPOINT");
     doUmount(a[1]);
+  }
+  if (op == "firewall-set") {
+    if (a.size() != 2 || (a[1] != "on" && a[1] != "off")) finish(op, 2, "usage: firewall-set on|off");
+    audit("firewall-set " + a[1] + " requested");
+    const int rc = firewallApply(a[1] == "on");
+    finish(op + " " + a[1], rc, rc == 0 ? "" : "nft failed");
+  }
+  if (op == "firewall-port") {
+    if (a.size() != 4 || (a[1] != "add" && a[1] != "del")) finish(op, 2, "usage: firewall-port add|del tcp|udp PORT");
+    const int rc = firewallPort(a[1] == "add", a[2], a[3]);
+    finish(op + " " + a[1] + " " + a[2] + " " + a[3], rc, rc == 0 ? "" : "failed");
+  }
+  if (op == "apt-upgrade") {
+    if (a.size() != 1) finish(op, 2, "unexpected arguments");
+    audit("apt-upgrade requested");
+    std::vector<std::string> cmd = {"/usr/bin/apt-get"};
+    if (g_simulate) cmd.push_back("-s");
+    cmd.insert(cmd.end(), {"-y", "-o", "Dpkg::Options::=--force-confold", "upgrade"});
+    const int rc = run(cmd);
+    finish(op, rc == 0 ? 0 : 1, rc == 0 ? "" : "apt-get exit " + std::to_string(rc));
   }
   if (op == "wine32-setup") {
     // Enables the i386 architecture and installs 32-bit Wine from Ubuntu's own repositories (needed for 32-bit Windows programs).

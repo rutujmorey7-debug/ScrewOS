@@ -38,6 +38,9 @@ class ThemeManager : public QObject {
   bool setDockPinned(const QStringList& ids);
   /// Persists one arbitrary setting (for shell features such as the AI panel). Does not touch the theme.
   bool setSetting(const std::string& key, const std::string& value);
+  /// Settings -> Recovery: copies the settings file to "<file>.bak" (replacing an older backup), then returns every setting, the theme and
+  /// the motion settings to their defaults. Returns false (nothing changed) if the backup or the save fails; `error` says why.
+  bool resetAll(QString* error = nullptr);
   /// Light/dark switch that keeps the wallpaper and low-end mode.
   bool setDarkMode(bool dark);
 

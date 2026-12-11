@@ -29,6 +29,7 @@ void registerTimeLanguagePages(Catalog& catalog);
 void registerAppsPages(Catalog& catalog);
 void registerDeveloperPages(Catalog& catalog);
 void registerDrivePages(Catalog& catalog);
+void registerPhase5Pages(Catalog& catalog);
 void registerNetworkPages(Catalog& catalog);
 void registerBluetoothPages(Catalog& catalog);
 void registerDisplayPage(Catalog& catalog);
@@ -51,6 +52,7 @@ inline void registerAllPages(Catalog& catalog) {
   registerDrivePages(catalog);
   registerAccountsPages(catalog);
   registerTimeLanguagePages(catalog);
+  registerPhase5Pages(catalog);
 }
 
 }  // namespace screw::settings

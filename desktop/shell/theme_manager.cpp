@@ -80,6 +80,30 @@ bool ThemeManager::setSetting(const std::string& key, const std::string& value) 
   return saved;
 }
 
+bool ThemeManager::resetAll(QString* error) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  if (!configPath_.empty() && fs::exists(configPath_, ec)) {
+    fs::copy_file(configPath_, configPath_ + ".bak", fs::copy_options::overwrite_existing, ec);
+    if (ec) {
+      if (error != nullptr) *error = QString::fromStdString("cannot back up the settings file: " + ec.message());
+      return false;
+    }
+  }
+  const std::vector<std::string> oldKeys = config_.keys();
+  config_ = core::Config::withDefaults();
+  std::string ignored;
+  theme_ = desktop::themeFromConfig(config_, &ignored);
+  motion_ = motion::MotionSettings{};
+  apply();
+  const bool saved = save();
+  if (!saved && error != nullptr) *error = lastError_;
+  emit themeChanged();
+  emit motionChanged();
+  for (const std::string& k : oldKeys) emit settingChanged(QString::fromStdString(k));
+  return saved;
+}
+
 bool ThemeManager::setDarkMode(bool dark) {
   if ((theme_.mode == desktop::ThemeMode::Dark) == dark) return true;
   desktop::Theme t;

@@ -45,6 +45,22 @@ if command -v mksquashfs >/dev/null; then
   cp "$D/good.deb" "$D/bad.snap"; "$H" --simulate --test-root "$R" snap-install "$D/bad.snap" >/dev/null 2>&1 && bad "deb accepted as snap" || ok "snap-install refuses a non-squashfs"
 fi
 grep -q "deb-install FAILED refused" "$R/var/log/screw/admin.log" && ok "refusals are audited" || bad "refusal audit"
+# firewall + upgrade ops
+"$H" --simulate --test-root "$R" firewall-port add tcp 22 >/dev/null 2>&1 && "$H" --simulate --test-root "$R" firewall-set on >/dev/null 2>&1 && ok "firewall on (simulated)" || bad "firewall on"
+grep -q "tcp 22" "$R/etc/screw/firewall.ports" && grep -q "policy drop" "$R/etc/screw/firewall.nft" && grep -q "tcp dport 22 accept" "$R/etc/screw/firewall.nft" && [ -e "$R/var/lib/screw/firewall.enabled" ] && ok "firewall files written (default-deny + port 22)" || bad "firewall files"
+for bad_args in "add tcp 0" "add tcp 65536" "add icmp 22" "add tcp 22;ls" "add tcp -1" "add tcp" "zap tcp 22"; do
+  "$H" --simulate --test-root "$R" firewall-port $bad_args >/dev/null 2>&1 && bad "firewall-port accepted: $bad_args" || ok "firewall-port refused: $bad_args"
+done
+"$H" --simulate --test-root "$R" firewall-port del tcp 22 >/dev/null 2>&1; grep -q "dport 22" "$R/etc/screw/firewall.nft" && bad "removed port still in ruleset" || ok "removing a port re-writes the ruleset"
+"$H" --simulate --test-root "$R" firewall-set maybe >/dev/null 2>&1 && bad "firewall-set accepted junk" || ok "firewall-set only on|off"
+"$H" --simulate --test-root "$R" firewall-set off >/dev/null 2>&1; [ ! -e "$R/var/lib/screw/firewall.enabled" ] && ok "firewall off removes the marker" || bad "marker remains"
+if [ "$(id -u)" = 0 ] && command -v unshare >/dev/null && command -v nft >/dev/null && unshare -n true 2>/dev/null; then
+  N=$(mktemp -d)
+  unshare -n bash -c '"$0" --test-root "$1" firewall-port add tcp 2222 && "$0" --test-root "$1" firewall-set on && nft list table inet screw_fw | grep -q "policy drop" && nft list table inet screw_fw | grep -q "tcp dport 2222 accept" && "$0" --test-root "$1" firewall-set off && ! nft list table inet screw_fw >/dev/null 2>&1' "$H" "$N" >/dev/null 2>&1 && ok "real nftables ruleset loads and unloads (isolated network namespace)" || bad "real nft round trip"
+  rm -rf "$N"
+else echo "skip - real nftables test needs root + unshare -n + nft"; fi
+"$H" --simulate --test-root "$R" apt-upgrade >/dev/null 2>&1; rc=$?; [ $rc = 0 ] || [ $rc = 1 ] && ok "apt-upgrade runs (simulated, apt -s)" || bad "apt-upgrade"
+"$H" --simulate --test-root "$R" apt-upgrade x >/dev/null 2>&1 && bad "apt-upgrade accepted args" || ok "apt-upgrade takes no arguments"
 rm -rf "$D"
 rm -rf "$R" "$G"
 [ $fails = 0 ] && echo "ALL PASSED" || { echo "$fails FAILED"; exit 1; }
