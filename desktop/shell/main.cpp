@@ -639,7 +639,7 @@ int main(int argc, char** argv) {
           if (asked != 1 || cleared != 0) fail("settings: Clear all must ask first and do nothing when declined");
           std::cout << "settings: " << npages << " pages open, search/back/forward/toggles ok (dialogs asked=" << asked << ", cleared=" << cleared << ")\n";
           if (qEnvironmentVariableIsSet("SCREW_SMOKE_SHOTDIR")) {
-            for (const char* id : {"system.display", "system.sound", "network.wifi", "network.ethernet", "network.vpn", "network.advanced", "devices.bluetooth", "apps.installed", "apps.default", "apps.startup", "accounts.info", "accounts.other", "time.datetime", "time.language"}) {
+            for (const char* id : {"system.display", "system.sound", "network.wifi", "network.ethernet", "network.vpn", "network.advanced", "devices.bluetooth", "apps.installed", "apps.default", "apps.startup", "accounts.info", "accounts.other", "time.datetime", "time.language", "system.drives"}) {
               sw.navigateTo(id);
               QElapsedTimer et;
               et.start();

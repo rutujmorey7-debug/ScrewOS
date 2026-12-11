@@ -6,12 +6,13 @@
 //  - output is plain progress lines on stdout; the exit code tells success (0) or failure.
 //
 //   screw-admin-helper [--simulate] [--test-root DIR --key-file F --pin FPR] OP [ID]
-//   OPs: pkg-install ID | pkg-remove ID | apt-update | vscode-setup | wine32-setup | deb-install PATH | snap-install PATH | list-sets
+//   OPs: pkg-install ID | pkg-remove ID | apt-update | vscode-setup | wine32-setup | mount DEVICE [ro|rw] | umount MOUNTPOINT | deb-install PATH | snap-install PATH | list-sets
 #include <fcntl.h>
 #include <pwd.h>
 #include <strings.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <sys/sysmacros.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -49,6 +50,7 @@ const std::vector<PkgSet>& sets() {
       {"gdb", {"gdb"}, "GDB debugger"},
       {"sdk-qt6", {"qt6-base-dev"}, "Qt 6 development SDK"},
       {"vscode", {"code"}, "Visual Studio Code (from Microsoft's signed repository)"},
+      {"ntfs3g", {"ntfs-3g"}, "NTFS driver (ntfs-3g)"},
       {"wine", {"wine", "wine64"}, "Wine (Windows compatibility layer, 64-bit)"},
       {"winetricks", {"winetricks", "cabextract"}, "Winetricks and cabextract (Windows dependency installer)"},
   };
@@ -195,6 +197,171 @@ bool stagePackage(const std::string& src, const std::string& magic, const std::s
   return true;
 }
 
+
+// ---- drives: mount / umount ----------------------------------------------------------------------------------------------------------
+// There is deliberately NO format/mkfs/partition operation anywhere in this helper.
+struct MountInfo { unsigned maj = 0, min = 0; std::string target, fstype, source; };
+
+std::string unescapeMount(const std::string& s) {  // mountinfo escapes space/tab/newline/backslash as \040 etc.
+  std::string o;
+  for (size_t i = 0; i < s.size(); ++i) {
+    if (s[i] == '\\' && i + 3 < s.size() + 0 && isdigit(static_cast<unsigned char>(s[i + 1])) && isdigit(static_cast<unsigned char>(s[i + 2])) && isdigit(static_cast<unsigned char>(s[i + 3]))) {
+      o += static_cast<char>(std::strtol(s.substr(i + 1, 3).c_str(), nullptr, 8));
+      i += 3;
+    } else o += s[i];
+  }
+  return o;
+}
+
+std::vector<MountInfo> readMounts() {
+  std::vector<MountInfo> v;
+  std::ifstream f("/proc/self/mountinfo");
+  std::string line;
+  while (std::getline(f, line)) {
+    const size_t dash = line.find(" - ");
+    if (dash == std::string::npos) continue;
+    std::istringstream a(line.substr(0, dash)), b(line.substr(dash + 3));
+    std::string id, parent, mm, root, target;
+    a >> id >> parent >> mm >> root >> target;
+    MountInfo m;
+    if (std::sscanf(mm.c_str(), "%u:%u", &m.maj, &m.min) != 2) continue;
+    m.target = unescapeMount(target);
+    b >> m.fstype >> m.source;
+    v.push_back(m);
+  }
+  return v;
+}
+
+std::string callerName() {
+  const char* pk = std::getenv("PKEXEC_UID");
+  const uid_t uid = pk != nullptr ? static_cast<uid_t>(std::strtoul(pk, nullptr, 10)) : getuid();
+  if (const passwd* pw = getpwuid(uid)) return pw->pw_name;
+  return "uid" + std::to_string(uid);
+}
+uid_t callerUid() {
+  const char* pk = std::getenv("PKEXEC_UID");
+  return pk != nullptr ? static_cast<uid_t>(std::strtoul(pk, nullptr, 10)) : getuid();
+}
+gid_t callerGid() {
+  if (const passwd* pw = getpwuid(callerUid())) return pw->pw_gid;
+  return callerUid();
+}
+
+bool supportedDevicePath(const std::string& d) {
+  static const char* pats[] = {"sd", "vd", "xvd", "hd", "nvme", "mmcblk", "loop", "sr"};
+  if (d.rfind("/dev/", 0) != 0 || d.size() > 40) return false;
+  const std::string n = d.substr(5);
+  bool prefixOk = false;
+  for (const char* p : pats) if (n.rfind(p, 0) == 0) prefixOk = true;
+  if (!prefixOk) return false;
+  for (const char c : n) if (!(isalnum(static_cast<unsigned char>(c)))) return false;  // no '/', '.', '-', '..'
+  return true;
+}
+
+std::string sanitizeLabel(const std::string& l) {
+  std::string o;
+  for (const char c : l) o += (isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '_' || c == '-') ? c : '_';
+  while (!o.empty() && (o[0] == '.' || o[0] == '-')) o.erase(0, 1);
+  return o.substr(0, 32);
+}
+
+int doMount(const std::string& dev, const std::string& mode) {
+  const std::string op = "mount";
+  if (!supportedDevicePath(dev)) finish(op, 2, "refused: not an internal/removable block device path: " + dev);
+  struct stat st {};
+  if (lstat(dev.c_str(), &st) != 0 || !S_ISBLK(st.st_mode)) finish(op, 2, "refused: " + dev + " is not a block device");
+  const unsigned maj = major(st.st_rdev), min = minor(st.st_rdev);
+  for (const MountInfo& m : readMounts()) {
+    if (m.maj == maj && m.min == min) finish(op, 2, "refused: " + dev + " is already mounted at " + m.target);
+  }
+  // System / live-boot / swap devices are never touched.
+  {
+    std::ifstream sw("/proc/swaps");
+    std::string line;
+    std::getline(sw, line);
+    while (std::getline(sw, line)) {
+      std::istringstream l(line);
+      std::string path;
+      l >> path;
+      struct stat ss {};
+      if (stat(path.c_str(), &ss) == 0 && S_ISBLK(ss.st_mode) && ss.st_rdev == st.st_rdev) finish(op, 2, "refused: " + dev + " is in use as swap");
+    }
+  }
+  std::string type;
+  if (run({"/usr/sbin/blkid", "-p", "-o", "value", "-s", "TYPE", dev}, &type) != 0 || type.empty()) finish(op, 2, "No recognised filesystem on " + dev + ". Nothing was changed (SCREW OS never formats drives automatically).");
+  while (!type.empty() && (type.back() == '\n' || type.back() == ' ')) type.pop_back();
+  static const std::map<std::string, std::string> allowed = {{"ext2", "ext2"}, {"ext3", "ext3"}, {"ext4", "ext4"}, {"btrfs", "btrfs"}, {"xfs", "xfs"}, {"vfat", "vfat"}, {"exfat", "exfat"}, {"ntfs", "ntfs"}};
+  const auto it = allowed.find(type);
+  if (it == allowed.end()) finish(op, 2, "The filesystem '" + type + "' is not supported for mounting here.");
+  // Mounted-elsewhere check by "is this device the source of a critical mount": covered by the maj:min test above (the system partitions are mounted).
+  std::string label, uuid;
+  run({"/usr/sbin/blkid", "-p", "-o", "value", "-s", "LABEL", dev}, &label);
+  run({"/usr/sbin/blkid", "-p", "-o", "value", "-s", "UUID", dev}, &uuid);
+  for (std::string* x : {&label, &uuid}) while (!x->empty() && (x->back() == '\n')) x->pop_back();
+  std::string name = sanitizeLabel(label);
+  if (name.empty()) name = sanitizeLabel(uuid);
+  if (name.empty()) name = sanitizeLabel(dev.substr(5));
+  if (name.empty()) name = "drive";
+  bool ro = mode == "ro";
+  if (mode.empty()) ro = type == "ntfs";  // NTFS volumes usually belong to Windows: read-only unless the user explicitly asks to write
+  std::string ctl;
+  if (run({"/usr/sbin/blockdev", "--getro", dev}, &ctl) == 0 && ctl.rfind("1", 0) == 0) ro = true;
+  const std::string base = P("/media/" + callerName());
+  std::error_code ec;
+  fs::create_directories(base, ec);
+  chmod(base.c_str(), 0755);
+  std::string mnt = base + "/" + name;
+  for (int i = 2; fs::exists(mnt, ec) && i < 100; ++i) {
+    bool used = false;
+    for (const MountInfo& m : readMounts()) if (m.target == mnt) used = true;
+    if (!used && fs::is_empty(mnt, ec)) break;  // reuse an empty leftover folder
+    mnt = base + "/" + name + "-" + std::to_string(i);
+  }
+  if (!fs::exists(mnt, ec) && mkdir(mnt.c_str(), 0755) != 0) finish(op, 1, "cannot create the mount folder " + mnt);
+  std::string fstype = it->second, opts = "nosuid,nodev";
+  const std::string owner = "uid=" + std::to_string(callerUid()) + ",gid=" + std::to_string(callerGid());
+  if (type == "vfat") opts += "," + owner + ",umask=0022,utf8=1";
+  else if (type == "exfat") opts += "," + owner + ",umask=0022";
+  else if (type == "ntfs") {
+    bool ntfs3 = false;
+    std::ifstream pf("/proc/filesystems");
+    std::string l;
+    while (std::getline(pf, l)) if (l.find("ntfs3") != std::string::npos) ntfs3 = true;
+    if (ntfs3) { fstype = "ntfs3"; opts += "," + owner + ",umask=0022"; }
+    else if (access("/sbin/mount.ntfs-3g", X_OK) == 0 || access("/usr/sbin/mount.ntfs-3g", X_OK) == 0 || access("/usr/bin/ntfs-3g", X_OK) == 0) { fstype = "ntfs-3g"; opts += "," + owner + ",umask=0022"; }
+    else { rmdir(mnt.c_str()); finish(op, 1, "No NTFS driver is available. Install ntfs-3g from Settings > Drives."); }
+  }
+  opts += ro ? ",ro" : ",rw";
+  audit(op + " " + dev + " (" + type + ") -> " + mnt + (ro ? " ro" : " rw") + " requested");
+  if (g_simulate) { rmdir(mnt.c_str()); std::cout << "simulated: mount -t " << fstype << " -o " << opts << " " << dev << " " << mnt << "\n"; finish(op, 0, "simulated " + dev); }
+  const int rc = run({"/usr/bin/mount", "-t", fstype, "-o", opts, "--", dev, mnt});
+  if (rc != 0) {
+    rmdir(mnt.c_str());
+    finish(op, 1, "mount failed (exit " + std::to_string(rc) + "). The volume may be damaged, in use, hibernated (Windows Fast Startup) or the driver may be missing.");
+  }
+  std::cout << "MOUNTED " << mnt << "\n";
+  finish(op, 0, dev + " at " + mnt);
+}
+
+int doUmount(const std::string& target) {
+  const std::string op = "umount";
+  const std::string base = P("/media/" + callerName()) + "/";
+  if (target.rfind(base, 0) != 0 || target.size() <= base.size() || target.find("..") != std::string::npos || target.find('/', base.size()) != std::string::npos)
+    finish(op, 2, "refused: only drives mounted under " + base + " can be unmounted here");
+  struct stat ls {};
+  if (lstat(target.c_str(), &ls) != 0 || !S_ISDIR(ls.st_mode)) finish(op, 2, "refused: not a mount folder");
+  bool mounted = false;
+  for (const MountInfo& m : readMounts()) if (m.target == target) mounted = true;
+  if (!mounted) finish(op, 2, "refused: " + target + " is not a mounted drive");
+  audit(op + " " + target + " requested");
+  if (g_simulate) { std::cout << "simulated: umount " << target << "\n"; finish(op, 0, "simulated " + target); }
+  sync();
+  const int rc = run({"/usr/bin/umount", "--", target});
+  if (rc != 0) finish(op, 1, "umount failed (exit " + std::to_string(rc) + "): the drive is probably still in use; close programs using it and try again");
+  rmdir(target.c_str());  // only removes the (now empty) folder we created
+  finish(op, 0, target);
+}
+
 int vscodeSetup(const std::string& keyFile, const std::string& pin) {
   std::string keyPath = keyFile;
   const std::string tmpKey = P("/var/lib/screw/ms-key.asc");
@@ -264,6 +431,14 @@ int main(int argc, char** argv) {
     audit("vscode-setup requested");
     const int rc = vscodeSetup(keyFile, pin);
     finish(op, rc, rc == 0 ? "repository configured" : "code " + std::to_string(rc));
+  }
+  if (op == "mount") {
+    if (a.size() < 2 || a.size() > 3 || (a.size() == 3 && a[2] != "ro" && a[2] != "rw")) finish(op, 2, "usage: mount DEVICE [ro|rw]");
+    doMount(a[1], a.size() == 3 ? a[2] : std::string());
+  }
+  if (op == "umount") {
+    if (a.size() != 2) finish(op, 2, "usage: umount MOUNTPOINT");
+    doUmount(a[1]);
   }
   if (op == "wine32-setup") {
     // Enables the i386 architecture and installs 32-bit Wine from Ubuntu's own repositories (needed for 32-bit Windows programs).

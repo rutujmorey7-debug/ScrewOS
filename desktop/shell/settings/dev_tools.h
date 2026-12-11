@@ -32,6 +32,7 @@ class AdminClient : public QObject {
   explicit AdminClient(QObject* parent = nullptr) : QObject(parent) {}
   bool busy() const { return proc_ != nullptr; }
   bool run(const QString& op, const QString& id = {});  ///< false if already busy
+  bool run(const QString& op, const QStringList& args);
  signals:
   void output(const QString& line);
   void finished(bool ok, const QString& message);

@@ -46,7 +46,9 @@ QString parseVersion(const QString& toolId, const QString& output) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
-bool AdminClient::run(const QString& op, const QString& id) {
+bool AdminClient::run(const QString& op, const QString& id) { return run(op, id.isEmpty() ? QStringList{} : QStringList{id}); }
+
+bool AdminClient::run(const QString& op, const QStringList& opArgs) {
   if (proc_ != nullptr) return false;
   QString program = qEnvironmentVariable("SCREW_ADMIN_HELPER");
   QStringList args;
@@ -58,8 +60,7 @@ bool AdminClient::run(const QString& op, const QString& id) {
       return true;
     }
   }
-  args << op;
-  if (!id.isEmpty()) args << id;
+  args << op << opArgs;
   proc_ = new QProcess(this);
   proc_->setProcessChannelMode(QProcess::MergedChannels);
   connect(proc_, &QProcess::readyRead, this, [this] {
