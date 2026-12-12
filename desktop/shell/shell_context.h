@@ -8,6 +8,7 @@
 #include "app_registry.h"
 #include "screw/appfs/screw_appfs.h"
 #include "screw/desktop/window_manager.h"
+#include "shortcut_manager.h"
 #include "theme_manager.h"
 
 namespace screw::shell {
@@ -24,7 +25,11 @@ class SoundPlayer;
 class ShellContext : public QObject {
   Q_OBJECT
  public:
-  ShellContext(ThemeManager& themes, QObject* parent = nullptr) : QObject(parent), themes_(themes) {}
+  ShellContext(ThemeManager& themes, QObject* parent = nullptr) : QObject(parent), themes_(themes), shortcuts_(themes) {
+    declareDefaultShortcuts(shortcuts_);
+  }
+  /// The one registry of keyboard shortcuts (declared here, bound to actions by the ShellWindow).
+  ShortcutManager& shortcuts() { return shortcuts_; }
   ThemeManager& themes() { return themes_; }
   desktop::WindowManager& windows() { return windows_; }
   AppRegistry& registry() { return registry_; }
@@ -55,6 +60,7 @@ class ShellContext : public QObject {
 
  private:
   ThemeManager& themes_;
+  ShortcutManager shortcuts_;
   desktop::WindowManager windows_;
   AppRegistry registry_;
   std::unique_ptr<appfs::ScrewAppFS> appfs_;

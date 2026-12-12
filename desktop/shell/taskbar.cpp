@@ -775,6 +775,12 @@ void Taskbar::refresh() {
   layoutItems();
 }
 
+bool Taskbar::activateAppAt(int index) {
+  if (index < 0 || index >= static_cast<int>(apps_.size())) return false;
+  appClicked(apps_[static_cast<std::size_t>(index)].appId);
+  return true;
+}
+
 void Taskbar::appClicked(const QString& appId) {
   const AppItem* item = nullptr;
   for (const AppItem& it : apps_) {

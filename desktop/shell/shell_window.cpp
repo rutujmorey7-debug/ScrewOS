@@ -19,6 +19,9 @@
 #include <cerrno>
 
 #include "app_frame.h"
+#include "app_switcher.h"
+#include "run_dialog.h"
+#include "shortcut_manager.h"
 #include "app_registry.h"
 #include "desktop_view.h"
 #include "pinning.h"
@@ -189,6 +192,13 @@ ShellWindow::ShellWindow(ShellContext& context, QWidget* parent) : QWidget(paren
   connect(autoHideTimer_, &QTimer::timeout, this, [this] { pollAutoHide(); });
   autoHideTimer_->start(120);
   shownTimer_.start();
+  switcher_ = new AppSwitcher(ctx_, this);
+  run_ = new RunDialog(ctx_, this);
+  connect(run_, &RunDialog::openApp, this, [this](const QString& id) { openApp(id); });
+  connect(run_, &RunDialog::openPath, this, [this](const QString& p, bool d) { openPath(p, d); });
+  connect(run_, &RunDialog::startProgram, this, [this](const QString& prog, const QStringList& args) {
+    if (!QProcess::startDetached(prog, args)) showNotification("Cannot start the program", prog);
+  });
   installShortcuts();
   relayout();
 }
@@ -677,46 +687,143 @@ void ShellWindow::showNotification(const QString& title, const QString& body, co
   toastTimer_->start(static_cast<int>(std::clamp<std::int64_t>(ctx_.themes().config().getInt("notify.timeout", 5), 2, 30)) * 1000);
 }
 
-void ShellWindow::installShortcuts() {
-  auto add = [this](const QKeySequence& keys, std::function<void()> fn) {
-    auto* sc = new QShortcut(keys, this);
-    sc->setContext(Qt::ApplicationShortcut);
-    connect(sc, &QShortcut::activated, this, std::move(fn));
-  };
+void ShellWindow::snapActiveWindow(int arrow) {
   auto& wm = ctx_.windows();
-  // Emergency stop for the AI: works whatever has focus.
-  add(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Escape), [this] { aiControl_->stop(); });
-  auto toggleStart = [this] {
+  const desktop::Window* w = wm.find(wm.focused());
+  if (w == nullptr) return;
+  const WindowId id = w->id;
+  const auto r = ShortcutManager::arrowAction(w->state, w->snap, static_cast<ShortcutManager::Arrow>(arrow));
+  using K = ShortcutManager::ArrowResult;
+  switch (r.kind) {
+    case K::Snap: wm.snapTo(id, r.snap); break;
+    case K::Maximize: if (w->state != WindowState::Maximized) wm.toggleMaximize(id); break;
+    case K::Restore: wm.restore(id); break;
+    case K::Minimize: wm.minimize(id); break;
+    case K::Nothing: break;
+  }
+}
+
+void ShellWindow::showRunDialog() {
+  if (startMenu_->isVisible()) startMenu_->close();
+  taskbar_->closeFlyout();
+  run_->openBox(taskbar_->startRect().translated(taskbar_->pos()), taskbar_->atTop());
+  if (aiCursor_ != nullptr) aiCursor_->raise();
+}
+
+void ShellWindow::showQuickMenu() {
+  QMenu menu(this);
+  menu.addAction("Task Manager", this, [this] { openApp("org.screwos.taskmanager"); });
+  menu.addAction("Settings", this, [this] { openApp("org.screwos.settings"); });
+  menu.addAction("File Explorer", this, [this] { openApp("org.screwos.explorer"); });
+  menu.addAction("Terminal", this, [this] { openApp("org.screwos.terminal"); });
+  menu.addAction("Search", this, [this] { showStartMenu(); });
+  menu.addAction("Run", this, [this] { showRunDialog(); });
+  menu.addSeparator();
+  menu.addAction("Display", this, [this] { openApp("org.screwos.settings", "system.display"); });
+  menu.addAction("Network connections", this, [this] { openApp("org.screwos.settings", "network.wifi"); });
+  menu.addAction("About this computer", this, [this] { openApp("org.screwos.settings", "system.about"); });
+  menu.addSeparator();
+  QMenu* power = menu.addMenu("Shut down or sign out");
+  power->addAction("Lock", this, [this] { requestPower(PowerAction::Lock); });
+  power->addAction("Log out", this, [this] { requestPower(PowerAction::LogOut); });
+  power->addAction("Suspend", this, [this] { requestPower(PowerAction::Suspend); });
+  power->addAction("Restart", this, [this] { requestPower(PowerAction::Restart); });
+  power->addAction("Shut down", this, [this] { requestPower(PowerAction::ShutDown); });
+  menu.addSeparator();
+  menu.addAction("Show desktop", this, [this] { showDesktop(); });
+  menu.setStyleSheet(style::flyoutStyleSheet());
+  const QPoint a = taskbar_->startAnchor();
+  const QSize sz = menu.sizeHint();
+  menu.exec(taskbar_->atTop() ? QPoint(a.x(), a.y() + taskbar_->thickness()) : QPoint(a.x(), a.y() - sz.height()));
+}
+
+void ShellWindow::installShortcuts() {
+  auto& sm = ctx_.shortcuts();
+  auto& wm = ctx_.windows();
+  auto bind = [&sm](const char* id, std::function<void()> fn) { sm.bind(id, std::move(fn)); };
+  bind("ai.stop", [this] { aiControl_->stop(); });
+  bind("start.toggle", [this] {
     if (startMenu_->isVisible()) startMenu_->close();
     else showStartMenu();
-  };
-  add(QKeySequence(Qt::CTRL | Qt::Key_Escape), toggleStart);
-  add(QKeySequence(Qt::Key_Meta), toggleStart);
-  add(QKeySequence(Qt::META | Qt::Key_S), [this] { showStartMenu(); });
-  add(QKeySequence(Qt::META | Qt::Key_V), [this] { taskbar_->openFlyout("clipboard"); });
-  add(QKeySequence(Qt::META | Qt::Key_D), [this] { showDesktop(); });
-  add(QKeySequence(Qt::META | Qt::Key_Tab), [this] { toggleTaskView(); });
-  add(QKeySequence(Qt::META | Qt::Key_N), [this] {
+  });
+  bind("search.open", [this] { showStartMenu(); });
+  bind("run", [this] { showRunDialog(); });
+  bind("lock", [this] { requestPower(PowerAction::Lock); });
+  bind("explorer", [this] { openApp("org.screwos.explorer"); });
+  bind("settings", [this] { openApp("org.screwos.settings"); });
+  bind("quickmenu", [this] { showQuickMenu(); });
+  bind("taskmanager", [this] { openApp("org.screwos.taskmanager"); });
+  bind("terminal", [this] { openApp("org.screwos.terminal"); });
+  bind("notifications", [this] {
     if (center_->isVisible()) center_->close();
     else showNotificationCenter();
   });
-  add(QKeySequence(Qt::ALT | Qt::Key_Tab), [&wm] { wm.cycleFocus(true); });
-  add(QKeySequence(Qt::ALT | Qt::SHIFT | Qt::Key_Tab), [&wm] { wm.cycleFocus(false); });
-  add(QKeySequence(Qt::ALT | Qt::Key_F4), [this, &wm] { if (wm.focused() != desktop::kNoWindow) closeWindow(wm.focused()); });
-  add(QKeySequence(Qt::Key_F11), [&wm] {
+  bind("clipboard", [this] { taskbar_->openFlyout("clipboard"); });
+  bind("display", [this] { openApp("org.screwos.settings", "system.display"); });
+  bind("accessibility", [this] { openApp("org.screwos.settings", "accessibility.display"); });
+  bind("about", [this] { openApp("org.screwos.settings", "system.about"); });
+  bind("desktop.show", [this] { showDesktop(); });
+  bind("window.minimizeAll", [this, &wm] {
+    hiddenByShowDesktop_.clear();
+    for (const WindowId id : wm.all()) {
+      const desktop::Window* w = wm.find(id);
+      if (w != nullptr && w->workspace == wm.currentWorkspace() && w->state != WindowState::Minimized) wm.minimize(id);
+    }
+    taskbar_->refresh();
+  });
+  bind("window.restoreAll", [this, &wm] {
+    for (const WindowId id : wm.all()) {
+      const desktop::Window* w = wm.find(id);
+      if (w != nullptr && w->workspace == wm.currentWorkspace() && w->state == WindowState::Minimized) wm.restore(id);
+    }
+    hiddenByShowDesktop_.clear();
+    taskbar_->refresh();
+  });
+  bind("window.switch", [this] { switcher_->step(true); });
+  bind("window.switchBack", [this] { switcher_->step(false); });
+  bind("taskview", [this] { toggleTaskView(); });
+  bind("window.close", [this, &wm] { if (wm.focused() != desktop::kNoWindow) closeWindow(wm.focused()); });
+  bind("window.fullscreen", [&wm] {
     if (const auto* w = wm.find(wm.focused())) wm.setFullscreen(w->id, w->state != WindowState::Fullscreen);
   });
-  add(QKeySequence(Qt::META | Qt::Key_Left), [&wm] { wm.snapTo(wm.focused(), desktop::Snap::Left); });
-  add(QKeySequence(Qt::META | Qt::Key_Right), [&wm] { wm.snapTo(wm.focused(), desktop::Snap::Right); });
-  add(QKeySequence(Qt::META | Qt::Key_Up), [&wm] { wm.toggleMaximize(wm.focused()); });
-  add(QKeySequence(Qt::META | Qt::Key_Down), [&wm] {
-    const auto* w = wm.find(wm.focused());
-    if (w == nullptr) return;
-    if (w->state == WindowState::Normal && w->snap == desktop::Snap::None) wm.minimize(w->id);
-    else wm.restore(w->id);
+  bind("window.snap.left", [this] { snapActiveWindow(0); });
+  bind("window.snap.right", [this] { snapActiveWindow(1); });
+  bind("window.snap.up", [this] { snapActiveWindow(2); });
+  bind("window.snap.down", [this] { snapActiveWindow(3); });
+  bind("vdesktop.new", [this, &wm] {
+    if (wm.addWorkspace()) wm.switchWorkspace(wm.workspaceCount() - 1);
+    else showNotification("Cannot add a desktop", "The limit of virtual desktops has been reached.");
   });
-  add(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Left), [&wm] { wm.switchWorkspace(wm.currentWorkspace() - 1); });
-  add(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_Right), [&wm] { wm.switchWorkspace(wm.currentWorkspace() + 1); });
+  bind("vdesktop.close", [this, &wm] {
+    if (wm.workspaceCount() < 2) {
+      showNotification("Cannot close the desktop", "At least one desktop must remain.");
+      return;
+    }
+    wm.removeWorkspace(wm.currentWorkspace());
+  });
+  bind("vdesktop.next", [&wm] { wm.switchWorkspace(wm.currentWorkspace() + 1); });
+  bind("vdesktop.prev", [&wm] { wm.switchWorkspace(wm.currentWorkspace() - 1); });
+  bind("vdesktop.moveNext", [&wm] {
+    const int to = wm.currentWorkspace() + 1;
+    if (wm.focused() != desktop::kNoWindow && to < wm.workspaceCount()) {
+      const WindowId id = wm.focused();
+      wm.moveToWorkspace(id, to);
+      wm.switchWorkspace(to);
+      wm.focus(id);
+    }
+  });
+  bind("vdesktop.movePrev", [&wm] {
+    const int to = wm.currentWorkspace() - 1;
+    if (wm.focused() != desktop::kNoWindow && to >= 0) {
+      const WindowId id = wm.focused();
+      wm.moveToWorkspace(id, to);
+      wm.switchWorkspace(to);
+      wm.focus(id);
+    }
+  });
+  for (int i = 0; i < 9; ++i) bind(QString("taskbar.app.%1").arg(i + 1).toUtf8().constData(), [this, i] { taskbar_->activateAppAt(i); });
+  // F11 etc. stay application-wide; the manager creates one QShortcut per key.
+  sm.attach(this);
 }
 
 }  // namespace screw::shell

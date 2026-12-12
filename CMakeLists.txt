@@ -44,7 +44,7 @@ add_subdirectory(hello/helper)
 add_subdirectory(admin/helper)
 
 if(SCREW_BUILD_GUI)
-  find_package(Qt6 6.2 QUIET COMPONENTS Widgets)
+  find_package(Qt6 6.2 QUIET COMPONENTS Widgets Test)
   if(NOT Qt6_FOUND)
     message(FATAL_ERROR
       "Qt 6 (Widgets) not found. On Ubuntu/Debian run:\n"

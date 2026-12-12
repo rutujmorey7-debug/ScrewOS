@@ -36,6 +36,9 @@
 #include "shell_context.h"
 #include "shell_style.h"
 #include "task_view.h"
+#include "run_dialog.h"
+#include "app_switcher.h"
+#include "shortcut_manager.h"
 #include "shell_window.h"
 #include "flyout.h"
 #include "notification_center.h"
@@ -296,6 +299,119 @@ int main(int argc, char** argv) {
           if (!shell.taskbarShown()) fail("turning auto-hide off did not bring the taskbar back");
           context.themes().setSetting("taskbar.height", "46");
           std::cout << "taskbar redesign: Task View, virtual desktops, theme, height, position, alignment, auto-hide checked\n";
+          // Keyboard shortcuts: every declared action has a handler in the shell, and the actions do what they say.
+          {
+            auto& sc = context.shortcuts();
+            for (const auto& a : sc.actions())
+              if (!a.handler) fail(("shortcut without a handler: " + a.id).toUtf8().constData());
+            auto count = [&](const QString& appId) { int n = 0; for (auto id : wm.all()) if (const auto* w = wm.find(id)) n += QString::fromStdString(w->appId) == appId; return n; };
+            const int explorers = count("org.screwos.explorer");
+            sc.trigger("explorer");
+            pumpN(100);
+            if (count("org.screwos.explorer") < explorers) fail("Win+E lost an Explorer window");
+            sc.trigger("settings");
+            pumpN(100);
+            if (count("org.screwos.settings") < 1) fail("Win+I did not open Settings");
+            sc.trigger("taskmanager");
+            pumpN(100);
+            if (count("org.screwos.taskmanager") < 1) fail("Ctrl+Shift+Esc did not open Task Manager");
+            // Run: dialog opens, resolves names, refuses nonsense, history is kept.
+            sc.trigger("run");
+            pumpN(50);
+            auto* rd = shell.runDialog();
+            if (!rd->isVisible()) fail("Win+R did not open Run");
+            else {
+              if (!shell.runDialog()->submit("   ") ) {} else fail("Run accepted an empty command");
+              if (shell.runDialog()->submit("definitely-not-a-program-xyz")) fail("Run accepted an unknown program");
+              if (!shell.runDialog()->isVisible()) fail("Run closed after an error");
+              if (!shell.runDialog()->submit("calculator")) fail("Run did not accept a built-in app name");
+              pumpN(100);
+              if (count("org.screwos.calculator") < 1) fail("Run 'calculator' did not open the app");
+              if (!shell.runDialog()->history().contains("calculator")) fail("Run did not keep history");
+            }
+            {
+              using screw::shell::resolveRunCommand;
+              if (resolveRunCommand("explorer", context.registry()).kind != screw::shell::RunTarget::App) fail("run explorer alias");
+              if (resolveRunCommand("/tmp", context.registry()).kind != screw::shell::RunTarget::Folder) fail("run folder");
+              if (resolveRunCommand("/bin/sh", context.registry()).kind != screw::shell::RunTarget::Program) fail("run program path");
+              if (resolveRunCommand("ls -l", context.registry()).kind != screw::shell::RunTarget::Program) fail("run PATH lookup");
+              if (resolveRunCommand("/no/such/file", context.registry()).kind != screw::shell::RunTarget::Invalid) fail("run missing path");
+            }
+            // Show desktop, then Win+D again restores.
+            shell.openApp("org.screwos.notepad");
+            pumpN(100);
+            sc.trigger("desktop.show");
+            pumpN(50);
+            bool anyVisible = false;
+            for (auto id : wm.all()) if (const auto* w = wm.find(id)) anyVisible |= (w->workspace == wm.currentWorkspace() && w->state != screw::desktop::WindowState::Minimized);
+            if (anyVisible) fail("Win+D left windows visible");
+            sc.trigger("desktop.show");
+            pumpN(50);
+            anyVisible = false;
+            for (auto id : wm.all()) if (const auto* w = wm.find(id)) anyVisible |= (w->workspace == wm.currentWorkspace() && w->state != screw::desktop::WindowState::Minimized);
+            if (!anyVisible) fail("second Win+D did not bring windows back");
+            // Snap with the arrow shortcuts on the focused window.
+            wm.focus(wm.all().back());
+            const auto fid = wm.focused();
+            sc.trigger("window.snap.left");
+            if (wm.find(fid)->snap != screw::desktop::Snap::Left) fail("Win+Left did not snap left");
+            sc.trigger("window.snap.up");
+            if (wm.find(fid)->snap != screw::desktop::Snap::TopLeft) fail("Win+Up from left did not snap top-left");
+            sc.trigger("window.snap.right");
+            sc.trigger("window.snap.right");
+            if (wm.find(fid)->snap != screw::desktop::Snap::TopRight && wm.find(fid)->snap != screw::desktop::Snap::Right) fail("Win+Right did not move right");
+            // Task View and App Switcher.
+            sc.trigger("taskview");
+            pumpN(50);
+            if (!shell.taskView()->isVisible()) fail("Win+Tab did not open Task View");
+            sc.trigger("taskview");
+            pumpN(50);
+            if (shell.taskView()->isVisible()) fail("Win+Tab did not close Task View");
+            auto* sw = shell.appSwitcher();
+            qputenv("SCREW_SWITCHER_HOLD", "1");
+            const auto before = wm.focused();
+            sc.trigger("window.switch");
+            pumpN(30);
+            if (!sw->active()) fail("Alt+Tab did not open the switcher");
+            else {
+              if (sw->titles().size() < 2) fail("switcher lists too few windows");
+              if (sw->selectedIndex() != 1) fail("switcher should start on the previous window");
+              if (!shell.grab().isNull() && !shots.isEmpty()) shell.grab().save(shots + "/app-switcher.png");
+              sc.trigger("window.switch");
+              if (sw->selectedIndex() != 2 % sw->titles().size()) fail("second Alt+Tab did not advance");
+              sc.trigger("window.switchBack");
+              QKeyEvent rel(QEvent::KeyRelease, Qt::Key_Alt, Qt::NoModifier);
+              QCoreApplication::sendEvent(sw, &rel);
+              if (sw->active()) fail("releasing Alt did not close the switcher");
+              if (wm.focused() == before) fail("Alt+Tab did not switch windows");
+            }
+            sc.trigger("window.switch");
+            pumpN(30);
+            QKeyEvent esc2(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+            QCoreApplication::sendEvent(sw, &esc2);
+            if (sw->active()) fail("Esc did not cancel the switcher");
+            qunsetenv("SCREW_SWITCHER_HOLD");
+            // Virtual desktops.
+            const int wsBefore = wm.workspaceCount();
+            sc.trigger("vdesktop.new");
+            if (wm.workspaceCount() != wsBefore + 1 || wm.currentWorkspace() != wsBefore) fail("Win+Ctrl+D did not add and switch");
+            sc.trigger("vdesktop.prev");
+            if (wm.currentWorkspace() != wsBefore - 1) fail("Win+Ctrl+Left did not switch back");
+            sc.trigger("vdesktop.next");
+            sc.trigger("vdesktop.close");
+            if (wm.workspaceCount() != wsBefore) fail("Win+Ctrl+F4 did not close the desktop");
+            // Quick menu opens (modal exec) and Escape closes it.
+            QTimer::singleShot(150, [] { if (auto* m = qobject_cast<QMenu*>(QApplication::activePopupWidget())) { m->close(); } });
+            sc.trigger("quickmenu");
+            // Win+1 starts/activates the first taskbar app.
+            if (!tb->activateAppAt(0)) fail("Win+1 found no taskbar app");
+            if (tb->activateAppAt(99)) fail("Win+99 should not exist");
+            // Remapping through the manager changes what the live shortcut is.
+            if (sc.setKeys("explorer", "Meta+F") != screw::shell::ShortcutManager::Result::Ok) fail("remap failed");
+            if (sc.setKeys("explorer", "Meta+E") != screw::shell::ShortcutManager::Result::Ok) fail("remap back failed");
+            sc.resetAll();
+          }
+          std::cout << "keyboard shortcuts: every action bound; Win+E/I/R/D/Tab, Alt+Tab, snap, desktops, Run, Task Manager checked\n";
         }
         // ---- taskbar and Start menu interactions (real widgets, driven programmatically) ----
         {
@@ -810,6 +926,57 @@ int main(int argc, char** argv) {
             while (pg && waitT.elapsed() < 20000 && pg->findChildren<SettingsCard*>().size() < 2) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
             if (!pg || pg->findChildren<SettingsCard*>().isEmpty()) fail((std::string("phase5: page shows nothing: ") + id).c_str());
           }
+          // Keyboard shortcuts page: lists every action, filters, records keys, asks on conflicts, resets.
+          {
+            auto& sm5 = ctx5.shortcuts();
+            for (const auto& a : sm5.actions()) sm5.bind(a.id, [] {});  // this context has no shell: bind no-ops so rows are editable
+            std::unique_ptr<SettingsPage> kp(make("system.shortcuts"));
+            if (!kp) fail("shortcuts: page missing from the catalog");
+            else {
+              kp->show();
+              auto* search = kp->findChild<QLineEdit*>("shortcutSearch");
+              auto shown = [&](const QString& id) { auto* b = kp->findChild<QPushButton*>("shortcutKeys:" + id); return b != nullptr && b->isVisibleTo(kp.get()) && b->parentWidget() && !b->parentWidget()->parentWidget()->isHidden(); };
+              if (!search) fail("shortcuts: search box missing");
+              else {
+                auto* runBtn = kp->findChild<QPushButton*>("shortcutKeys:run");
+                if (!runBtn || runBtn->text() != "Win+R") fail("shortcuts: Run row does not show Win+R");
+                search->setText("snap");
+                QCoreApplication::processEvents();
+                if (!shown("window.snap.left")) fail("shortcuts: search 'snap' hides the snap row");
+                if (shown("run")) fail("shortcuts: search 'snap' still shows Run");
+                search->setText("win+e");
+                QCoreApplication::processEvents();
+                if (!shown("explorer") || shown("run")) fail("shortcuts: searching by key 'win+e' failed");
+                search->setText("zzzz-nothing");
+                QCoreApplication::processEvents();
+                if (shown("explorer")) fail("shortcuts: search with no match shows rows");
+                search->clear();
+                QCoreApplication::processEvents();
+                if (!shown("run")) fail("shortcuts: clearing the search did not restore rows");
+              }
+              // Conflict rules are unit-tested in test_shortcuts; here the page must follow the manager.
+              QString conflict;
+              if (sm5.setKeys("explorer", "Meta+R", false, &conflict) != screw::shell::ShortcutManager::Result::Conflict) fail("shortcuts: expected a conflict");
+              if (sm5.setKeys("explorer", "Meta+F") != screw::shell::ShortcutManager::Result::Ok) fail("shortcuts: set failed");
+              QCoreApplication::processEvents();
+              auto* eb = kp->findChild<QPushButton*>("shortcutKeys:explorer");
+              auto* er = kp->findChild<QPushButton*>("shortcutReset:explorer");
+              if (!eb || eb->text() != "Win+F") fail("shortcuts: row did not follow the new key");
+              if (!er || !er->isEnabled()) fail("shortcuts: Reset is not enabled for a changed shortcut");
+              else {
+                er->click();
+                if (eb->text() != "Win+E" || er->isEnabled()) fail("shortcuts: Reset did not restore Win+E");
+              }
+              kp->findChild<QPushButton*>("shortcutClear:run")->click();
+              if (!sm5.keys("run").isEmpty() || kp->findChild<QPushButton*>("shortcutKeys:run")->text() != "Not set") fail("shortcuts: Remove did not clear Run");
+              int asked = 0;
+              SettingsDialog::autoAnswer = [&](const QString&, const QString&) { ++asked; return true; };
+              kp->findChild<QPushButton*>("shortcutResetAll")->click();
+              SettingsDialog::autoAnswer = nullptr;
+              if (asked != 1 || sm5.keys("run") != QStringList{"Meta+R"} || kp->findChild<QPushButton*>("shortcutKeys:run")->text() != "Win+R") fail("shortcuts: Reset all did not restore the defaults");
+            }
+          }
+          std::cout << "settings: keyboard shortcuts page (search, follow, reset, remove, reset all) checked\n";
           std::cout << "settings: phase 5 pages checked (accessibility, recovery reset, env vars, firewall/security/updates/gaming)\n";
         }
         // Display and Sound pages with fake wlr-randr / wpctl / audio player scripts: controls call the right commands,

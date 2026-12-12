@@ -18,6 +18,8 @@ namespace screw::shell {
 class AiControlBar;
 class AiCursor;
 class AppFrame;
+class AppSwitcher;
+class RunDialog;
 class DesktopControl;
 class ShellDesktopHost;
 class DesktopView;
@@ -69,6 +71,11 @@ class ShellWindow : public QWidget {
   bool taskbarLocked() const;
 
   void showStartMenu();
+  void showRunDialog();
+  void showQuickMenu();  ///< Win+X menu above the Start button.
+  AppSwitcher* appSwitcher() const noexcept { return switcher_; }
+  RunDialog* runDialog() const noexcept { return run_; }
+  void snapActiveWindow(int arrow);  ///< 0 left, 1 right, 2 up, 3 down (ShortcutManager::Arrow).
   StartMenu* startMenu() const noexcept { return startMenu_; }
   /// Command line for a power action ("systemctl reboot" / "poweroff"); empty for ExitDesktop.
   static QStringList powerCommand(PowerAction action);
@@ -107,6 +114,8 @@ class ShellWindow : public QWidget {
   void showBarMenu(const QPoint& globalPos);
   QRect barRect(bool shown) const;
   TaskView* taskView_ = nullptr;
+  AppSwitcher* switcher_ = nullptr;
+  RunDialog* run_ = nullptr;
   QTimer* autoHideTimer_ = nullptr;
   QElapsedTimer shownTimer_;
   bool barShown_ = true;

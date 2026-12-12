@@ -46,6 +46,8 @@ class Taskbar : public QWidget {
   bool soundIndicatorVisible() const;
   bool batteryIndicatorVisible() const;
   QStringList pinnedAppIds() const;
+  /// Win+1..9: starts or switches to the n-th (0-based) taskbar app. False if there is no such button.
+  bool activateAppAt(int index);
   QStringList runningAppIds() const;
   /// One button per application shown (pinned or running).
   int taskButtonCount() const noexcept { return static_cast<int>(apps_.size()); }
