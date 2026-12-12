@@ -568,7 +568,7 @@ void StartMenu::openMenu(const QRect& startRect, bool below, int barThickness) {
   results_.clear();
   powerPanel_->hide();
   setFixedHeight(qMax(320, qMin(620, parentWidget()->height() - barThickness - 24)));
-  openNear(startRect, 2, below);  // centred, like the Windows 11 Start menu
+  openNear(startRect, 0, below);  // left edge, above the Start button
   search_->setFocus();
 }
 
