@@ -40,6 +40,8 @@ QList<SearchResult> searchStatic(const QString& query, const std::vector<AppEntr
 
 /// Recently used files from a freedesktop `recently-used.xbel` file (only files that still exist).
 QList<SearchResult> searchRecent(const QString& query, const QString& xbelPath, int limit = 5);
+/// The newest recently-used files that still exist, newest first (no query).
+QList<SearchResult> listRecent(const QString& xbelPath, int limit = 6);
 
 }  // namespace search
 

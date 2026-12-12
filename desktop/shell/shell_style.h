@@ -2,7 +2,10 @@
 
 #include <QColor>
 #include <QFont>
+#include <QRegularExpression>
 #include <QString>
+
+#include <utility>
 
 namespace screw::shell::style {
 
@@ -12,17 +15,48 @@ inline constexpr int kBarHeight = 48;
 inline constexpr int kRadius = 10;     // panels and flyouts
 inline constexpr int kItemRadius = 8;  // buttons and tiles
 
-inline QColor bar(bool solid) { return QColor(15, 23, 42, solid ? 255 : 238); }
-inline QColor panel(bool solid) { return QColor(20, 30, 52, solid ? 255 : 251); }  // nearly opaque: windows behind must not show through text
-inline QColor panelBorder() { return QColor(51, 65, 99); }
-inline QColor field() { return QColor(10, 17, 33); }
-inline QColor hover() { return QColor(36, 49, 80); }
-inline QColor pressed() { return QColor(47, 64, 104); }
-inline QColor accent() { return QColor(59, 130, 246); }
-inline QColor text() { return QColor(230, 234, 242); }
-inline QColor muted() { return QColor(148, 163, 184); }
-inline QColor warn() { return QColor(245, 158, 11); }
-inline QColor danger() { return QColor(239, 68, 68); }
+/// Light or dark chrome. Set by the shell from the "taskbar.theme" setting (auto follows the desktop theme).
+inline bool& lightFlag() { static bool v = false; return v; }
+inline bool light() { return lightFlag(); }
+inline void setLight(bool on) { lightFlag() = on; }
+
+/// Bar background; `alpha` (0-255) is the user's transparency choice, ignored (opaque) in reduced-graphics mode.
+inline QColor bar(bool solid, int alpha = 238) {
+  const int a = solid ? 255 : alpha;
+  return light() ? QColor(243, 246, 251, a) : QColor(15, 23, 42, a);
+}
+inline QColor panel(bool solid) { return light() ? QColor(250, 251, 254, solid ? 255 : 251) : QColor(20, 30, 52, solid ? 255 : 251); }  // nearly opaque: windows behind must not show through text
+inline QColor panelBorder() { return light() ? QColor(201, 211, 227) : QColor(51, 65, 99); }
+inline QColor field() { return light() ? QColor(255, 255, 255) : QColor(10, 17, 33); }
+inline QColor hover() { return light() ? QColor(221, 230, 244) : QColor(36, 49, 80); }
+inline QColor pressed() { return light() ? QColor(203, 216, 238) : QColor(47, 64, 104); }
+inline QColor activePlate() { return light() ? QColor(214, 226, 247) : QColor(30, 41, 70); }
+inline QColor accent() { return light() ? QColor(37, 99, 235) : QColor(59, 130, 246); }
+inline QColor text() { return light() ? QColor(27, 36, 51) : QColor(230, 234, 242); }
+inline QColor muted() { return light() ? QColor(91, 107, 130) : QColor(148, 163, 184); }
+inline QColor warn() { return light() ? QColor(217, 119, 6) : QColor(245, 158, 11); }
+inline QColor danger() { return light() ? QColor(220, 38, 38) : QColor(239, 68, 68); }
+
+/// Style sheets in this file are written with the dark palette; in light mode every known colour is swapped for its light twin.
+inline QString themed(QString sheet) {
+  if (!light()) return sheet;
+  static const std::pair<const char*, const char*> map[] = {
+      {"#0A1121", "#FFFFFF"}, {"#101A30", "#E8EDF6"}, {"#14203A", "#FAFBFE"}, {"#1B2A4A", "#E6ECF7"}, {"#243150", "#DDE6F4"}, {"#2563EB", "#2563EB"},
+      {"#2F4068", "#CBD8EE"}, {"#334163", "#C9D3E3"}, {"#3B82F6", "#2563EB"}, {"#64748B", "#7B8AA0"}, {"#E6EAF2", "#1B2433"}, {"#94A3B8", "#5B6B82"}};
+  static const QRegularExpression hex("#[0-9A-Fa-f]{6}");
+  QString out;
+  qsizetype last = 0;
+  for (auto it = hex.globalMatch(sheet); it.hasNext();) {
+    const auto m = it.next();
+    out += sheet.mid(last, m.capturedStart() - last);
+    QString rep = m.captured();
+    for (const auto& [from, to] : map)
+      if (rep.compare(from, Qt::CaseInsensitive) == 0) { rep = to; break; }
+    out += rep;
+    last = m.capturedEnd();
+  }
+  return out + sheet.mid(last);
+}
 
 /// A fixed set of calm blue/slate tile colours; the same app always gets the same one.
 inline QColor tileColor(const QString& key) {
@@ -49,7 +83,7 @@ inline QFont uiFont(int pointSize, bool bold = false) {
 /// Style sheet for the child widgets inside flyouts (labels, buttons, fields, sliders, lists). It is set on the flyout, so it
 /// overrides the application-wide classic stylesheet for these widgets only.
 inline QString flyoutStyleSheet() {
-  return QStringLiteral(
+  return themed(QStringLiteral(
       "QWidget{background:transparent;}"
       "QMenu{background:#14203A;color:#E6EAF2;border:1px solid #334163;border-radius:8px;padding:4px;}"
       "QMenu::item{padding:6px 18px;border-radius:6px;}QMenu::item:selected{background:#243150;}"
@@ -75,7 +109,7 @@ inline QString flyoutStyleSheet() {
       "QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0;}"
       "QCalendarWidget QWidget{background:#14203A;color:#E6EAF2;}"
       "QCalendarWidget QAbstractItemView{background:#14203A;color:#E6EAF2;selection-background-color:#3B82F6;selection-color:white;}"
-      "QCalendarWidget QToolButton{background:transparent;color:#E6EAF2;}");
+      "QCalendarWidget QToolButton{background:transparent;color:#E6EAF2;}"));
 }
 
 }  // namespace screw::shell::style

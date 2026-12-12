@@ -16,7 +16,7 @@ class NotificationCenter : public Flyout {
   Q_OBJECT
  public:
   NotificationCenter(NotificationModel& model, ShellContext& ctx, QWidget* shell);
-  void openMenu(const QRect& anchor);
+  void openMenu(const QRect& anchor, bool below = false, int barThickness = 48);
   bool doNotDisturb() const;
 
  private:

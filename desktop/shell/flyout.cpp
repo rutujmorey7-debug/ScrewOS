@@ -18,12 +18,14 @@ Flyout::~Flyout() {
   if (isVisible()) qApp->removeEventFilter(this);
 }
 
-void Flyout::openAbove(const QRect& anchor, bool alignRight) {
+void Flyout::openAbove(const QRect& anchor, bool alignRight) { openNear(anchor, alignRight ? 1 : 0, false); }
+
+void Flyout::openNear(const QRect& anchor, int align, bool below) {
   const QSize s = sizeHint().expandedTo(minimumSize());
   QWidget* p = parentWidget();
-  int x = alignRight ? anchor.right() - s.width() + 1 : anchor.left();
+  int x = align == 1 ? anchor.right() - s.width() + 1 : align == 2 ? (p->width() - s.width()) / 2 : anchor.left();
   x = qBound(8, x, p->width() - s.width() - 8);
-  const int y = qMax(8, anchor.top() - s.height() - 8);
+  const int y = below ? qMin(p->height() - s.height() - 8, anchor.bottom() + 9) : qMax(8, anchor.top() - s.height() - 8);
   setGeometry(x, y, s.width(), s.height());
   raise();
   show();

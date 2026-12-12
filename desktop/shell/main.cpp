@@ -34,6 +34,8 @@
 #include "classic_apps.h"
 #include "desktop_view.h"
 #include "shell_context.h"
+#include "shell_style.h"
+#include "task_view.h"
 #include "shell_window.h"
 #include "flyout.h"
 #include "notification_center.h"
@@ -209,6 +211,92 @@ int main(int argc, char** argv) {
           }
         }
         sm->close();
+        // ---- Windows 10-style taskbar: Task View, virtual desktops, position, height, auto-hide, theme, logo ----
+        {
+          auto* tb = shell.taskbar();
+          auto& wm = context.windows();
+          const QString shots = qEnvironmentVariable("SCREW_SMOKE_SHOTS");
+          auto pumpN = [](int ms) {
+            QElapsedTimer t;
+            t.start();
+            while (t.elapsed() < ms) QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+          };
+          shell.openApp("org.screwos.explorer");
+          shell.openApp("org.screwos.notepad");
+          pumpN(100);
+          if (tb->taskViewButton()->isHidden()) fail("Task View button is hidden by default");
+          if (tb->searchButton()->isHidden() || (shell.width() >= 1000 && !tb->searchIsBox())) fail("search box not shown on a wide taskbar");
+          tb->taskViewButton()->click();
+          pumpN(100);
+          auto* tv = shell.taskView();
+          if (!tv->isVisible()) fail("Task View button did not open Task View");
+          else {
+            if (tv->cardTitles().size() < 2) fail("Task View does not list the open windows");
+            if (tv->windowCard(0) != nullptr && tv->windowCard(0)->height() < 150) { std::cerr << "card size " << tv->windowCard(0)->width() << "x" << tv->windowCard(0)->height() << " min " << tv->windowCard(0)->minimumHeight() << " max " << tv->windowCard(0)->maximumHeight() << " tv " << tv->width() << "x" << tv->height() << "\n"; fail("Task View window card is collapsed"); }
+            if (tv->desktopCard(0) != nullptr && tv->desktopCard(0)->height() < 50) fail("Task View desktop card is collapsed");
+            if (!shots.isEmpty()) shell.grab().save(shots + "/taskview.png");
+            const int before = wm.workspaceCount();
+            qobject_cast<QAbstractButton*>(tv->newDesktopButton())->click();
+            pumpN(50);
+            if (wm.workspaceCount() != before + 1 || wm.currentWorkspace() != before) fail("New desktop did not create and switch");
+            if (!tv->cardTitles().isEmpty()) fail("a new desktop should show no windows");
+            if (!tv->renameDesktop(before, "Work") || tv->desktopName(before) != "Work") fail("rename desktop failed");
+            if (tv->desktopName(0) != "Desktop 1") fail("default desktop name wrong");
+            wm.switchWorkspace(0);
+            pumpN(50);
+            if (tv->cardTitles().size() < 2) { std::cerr << "titles=" << tv->cardTitles().size() << " cur=" << wm.currentWorkspace() << " visible=" << tv->isVisible() << "\n"; fail("switching back did not show the first desktop's windows"); }
+            // Move a window to the other desktop through the model, then close that desktop: windows must not be lost.
+            const auto ids = wm.all();
+            const auto moved = ids.front();
+            wm.moveToWorkspace(moved, before);
+            pumpN(50);
+            wm.removeWorkspace(before);
+            pumpN(50);
+            if (wm.workspaceCount() != before) fail("closing a desktop did not remove it");
+            const screw::desktop::Window* mw = wm.find(moved);
+            if (mw == nullptr || mw->workspace >= wm.workspaceCount()) fail("closing a desktop lost its window");
+            QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+            QCoreApplication::sendEvent(tv, &esc);
+            if (tv->isVisible()) fail("Escape did not close Task View");
+          }
+          // Theme: light and dark chrome follow the setting.
+          context.themes().setSetting("taskbar.theme", "light");
+          if (!screw::shell::style::light()) fail("taskbar.theme=light did not switch the chrome");
+          context.themes().setSetting("taskbar.theme", "dark");
+          if (screw::shell::style::light()) fail("taskbar.theme=dark did not switch the chrome");
+          if (!shots.isEmpty()) shell.grab().save(shots + "/taskbar-dark.png");
+          context.themes().setSetting("taskbar.theme", "auto");
+          // Height, icon size, position.
+          context.themes().setSetting("taskbar.height", "56");
+          if (tb->thickness() != 56 || tb->height() != 56) fail("taskbar.height did not resize the taskbar");
+          context.themes().setSetting("taskbar.position", "top");
+          if (!tb->atTop() || tb->y() != 0) fail("taskbar.position=top did not move the taskbar");
+          if (!shots.isEmpty()) shell.grab().save(shots + "/taskbar-top.png");
+          tb->startButton()->click();
+          pumpN(50);
+          if (sm->isVisible() && sm->y() < tb->height()) fail("Start menu overlaps a top taskbar");
+          sm->close();
+          context.themes().setSetting("taskbar.align", "center");
+          if (!shots.isEmpty()) shell.grab().save(shots + "/taskbar-centered.png");
+          context.themes().setSetting("taskbar.align", "left");
+          context.themes().setSetting("taskbar.search", "button");
+          if (tb->searchIsBox()) fail("taskbar.search=button still shows the box");
+          context.themes().setSetting("taskbar.search", "box");
+          context.themes().setSetting("taskbar.show.taskview", "0");
+          if (!tb->taskViewButton()->isHidden()) fail("hiding Task View in settings did not hide the button");
+          context.themes().setSetting("taskbar.show.taskview", "1");
+          // Auto-hide (the pointer is not over the bar in the test, so it hides after its grace period).
+          context.themes().setSetting("taskbar.position", "bottom");  // the offscreen pointer sits at (0,0), which is the top edge
+          context.themes().setSetting("taskbar.autohide", "1");
+          pumpN(700);
+          shell.pollAutoHide();
+          if (shell.taskbarShown()) fail("auto-hide did not hide the taskbar");
+          context.themes().setSetting("taskbar.autohide", "0");
+          shell.pollAutoHide();
+          if (!shell.taskbarShown()) fail("turning auto-hide off did not bring the taskbar back");
+          context.themes().setSetting("taskbar.height", "46");
+          std::cout << "taskbar redesign: Task View, virtual desktops, theme, height, position, alignment, auto-hide checked\n";
+        }
         // ---- taskbar and Start menu interactions (real widgets, driven programmatically) ----
         {
           using screw::shell::StartMenu;

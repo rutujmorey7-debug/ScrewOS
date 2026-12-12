@@ -28,6 +28,10 @@
 #include "notification_model.h"
 #include "start_menu.h"
 #include "taskbar.h"
+#include "task_view.h"
+#include <QPropertyAnimation>
+#include <QStandardPaths>
+#include <QCursor>
 
 namespace screw::shell {
 
@@ -70,6 +74,7 @@ class ShellDesktopHost : public DesktopHost {
 
 
 ShellWindow::ShellWindow(ShellContext& context, QWidget* parent) : QWidget(parent), ctx_(context) {
+  applyChromeTheme();  // light or dark chrome must be known before any shell widget builds its style sheet
   setObjectName("shellWindow");
   desktop_ = new DesktopView(ctx_, this);
   taskbar_ = new Taskbar(ctx_, this);
@@ -112,7 +117,7 @@ ShellWindow::ShellWindow(ShellContext& context, QWidget* parent) : QWidget(paren
   connect(startMenu_, &StartMenu::appRequested, this, [this](const QString& id) { openApp(id); });
   connect(startMenu_, &StartMenu::closed, this, [this] { taskbar_->setStartActive(false); });
   connect(startMenu_, &StartMenu::powerRequested, this, [this](const QString& a) {
-    requestPower(a == "restart" ? PowerAction::Restart : a == "shutdown" ? PowerAction::ShutDown : PowerAction::ExitDesktop);
+    requestPower(a == "restart" ? PowerAction::Restart : a == "shutdown" ? PowerAction::ShutDown : a == "suspend" ? PowerAction::Suspend : a == "lock" ? PowerAction::Lock : a == "logout" ? PowerAction::LogOut : PowerAction::ExitDesktop);
   });
   connect(taskbar_, &Taskbar::startClicked, this, [this] {
     // A click outside closes the menu first; clicking Start itself while it is open must toggle it off, not reopen it.
@@ -160,31 +165,107 @@ ShellWindow::ShellWindow(ShellContext& context, QWidget* parent) : QWidget(paren
     else wm.focus(id);
   });
   connect(&ctx_.themes(), &ThemeManager::themeChanged, this, [this] {
+    applyChromeTheme();
     taskbar_->refresh();
     relayout();
     update();
   });
+  taskView_ = new TaskView(ctx_, this);
+  taskView_->hide();
+  taskView_->thumbnail = [this](WindowId id) { AppFrame* f = frameFor(id); return f != nullptr ? f->grab() : QPixmap(); };
+  connect(taskView_, &TaskView::closeWindowRequested, this, [this](WindowId id) { closeWindow(id); if (taskView_->isVisible()) taskView_->refresh(); });
+  applyChromeTheme();
+  connect(taskbar_, &Taskbar::taskViewClicked, this, [this] { toggleTaskView(); });
+  connect(taskbar_, &Taskbar::showDesktopClicked, this, [this] { showDesktop(); });
+  connect(&ctx_.themes(), &ThemeManager::settingChanged, this, [this](const QString& key) {
+    if (key.startsWith("taskbar.")) {
+      applyChromeTheme();
+      taskbar_->update();
+      relayout();
+      update();
+    }
+  });
+  autoHideTimer_ = new QTimer(this);
+  connect(autoHideTimer_, &QTimer::timeout, this, [this] { pollAutoHide(); });
+  autoHideTimer_->start(120);
+  shownTimer_.start();
   installShortcuts();
   relayout();
+}
+
+void ShellWindow::applyChromeTheme() {
+  const std::string mode = ctx_.themes().config().getString("taskbar.theme");
+  bool light = ctx_.themes().theme().mode == desktop::ThemeMode::Light;
+  if (mode == "light") light = true;
+  else if (mode == "dark") light = false;
+  style::setLight(light);
+}
+
+/// Taskbar rectangle when shown, and the area left for windows. With auto-hide the windows use the whole screen.
+QRect ShellWindow::barRect(bool shown) const {
+  const int h = taskbar_->thickness();
+  const int y = taskbar_->atTop() ? (shown ? 0 : -h + 2) : (shown ? height() - h : height() - 2);
+  return QRect(0, y, width(), h);
 }
 
 void ShellWindow::relayout() {
   const QRect full = rect();
   if (full.width() <= 0 || full.height() <= 0) return;
-  const int barH = style::kBarHeight;
-  desktop_->setGeometry(0, 0, full.width(), full.height() - barH);
-  taskbar_->setGeometry(0, full.height() - barH, full.width(), barH);
-  // Windows live above the taskbar; snapping and maximizing use the area it leaves.
-  ctx_.windows().setScreen({0, 0, full.width(), full.height()}, {0, 0, full.width(), full.height() - barH});
+  const int barH = taskbar_->thickness();
+  const bool hide = taskbar_->autoHide();
+  const int reserved = hide ? 0 : barH;
+  const int top = (!hide && taskbar_->atTop()) ? barH : 0;
+  desktop_->setGeometry(0, top, full.width(), full.height() - reserved);
+  barShown_ = !hide || barShown_;
+  taskbar_->setGeometry(barRect(barShown_));
+  // Windows live beside the taskbar; snapping and maximizing use the area it leaves.
+  ctx_.windows().setScreen({0, 0, full.width(), full.height()}, {0, top, full.width(), full.height() - reserved});
   for (auto& [id, frame] : frames_) frame->syncFromModel();
   taskbar_->raise();
   if (aiBar_ != nullptr) {
-    aiBar_->setGeometry(0, full.height() - barH - aiBar_->sizeHint().height(), full.width(), aiBar_->sizeHint().height());
+    const int ay = taskbar_->atTop() ? full.height() - aiBar_->sizeHint().height() : full.height() - reserved - aiBar_->sizeHint().height();
+    aiBar_->setGeometry(0, ay, full.width(), aiBar_->sizeHint().height());
     aiBar_->raise();
     aiCursor_->fitToParent();
     aiCursor_->raise();
   }
-  toast_->move(full.width() - toast_->width() - 8, full.height() - barH - toast_->height() - 8);
+  toast_->move(full.width() - toast_->width() - 8, taskbar_->atTop() ? top + 8 : full.height() - reserved - toast_->height() - 8);
+  if (taskView_ != nullptr && taskView_->isVisible()) taskView_->setGeometry(desktop_->geometry());
+}
+
+/// Auto-hide: the bar slides away when the pointer leaves it and returns when the pointer touches the screen edge.
+void ShellWindow::pollAutoHide() {
+  if (!taskbar_->autoHide()) {
+    if (!barShown_) {
+      barShown_ = true;
+      relayout();
+    }
+    return;
+  }
+  const QPoint pos = mapFromGlobal(QCursor::pos());
+  const bool top = taskbar_->atTop();
+  const bool atEdge = rect().contains(pos) && (top ? pos.y() <= 1 : pos.y() >= height() - 2);
+  const bool inBar = barRect(true).contains(pos);
+  const bool busy = taskbar_->activeFlyout() != nullptr || startMenu_->isVisible() || center_->isVisible() || QApplication::activePopupWidget() != nullptr;
+  bool want = barShown_;
+  if (!barShown_ && atEdge) want = true;
+  else if (barShown_ && !inBar && !busy && shownTimer_.elapsed() > 500) want = false;
+  if (want == barShown_) return;
+  barShown_ = want;
+  if (want) shownTimer_.restart();
+  const QRect target = barRect(want);
+  const int ms = ctx_.themes().animationMs(160);
+  if (ms <= 0) {
+    taskbar_->setGeometry(target);
+  } else {
+    auto* a = new QPropertyAnimation(taskbar_, "geometry", this);
+    a->setDuration(ms);
+    a->setEasingCurve(QEasingCurve::OutCubic);
+    a->setStartValue(taskbar_->geometry());
+    a->setEndValue(target);
+    a->start(QAbstractAnimation::DeleteWhenStopped);
+  }
+  taskbar_->raise();
 }
 
 void ShellWindow::resizeEvent(QResizeEvent*) { relayout(); }
@@ -202,6 +283,13 @@ int ShellWindow::visibleFrameCount() const {
 
 WindowId ShellWindow::openApp(const QString& appId, const QString& argument) {
   const AppDescriptor* app = ctx_.registry().find(appId);
+  if (app != nullptr) {  // remember for Start > Recommended (latest first, at most 6)
+    QStringList recent = QString::fromStdString(ctx_.themes().config().getString("start.recent_apps")).split(',', Qt::SkipEmptyParts);
+    recent.removeAll(appId);
+    recent.prepend(appId);
+    while (recent.size() > 6) recent.removeLast();
+    ctx_.themes().setSetting("start.recent_apps", recent.join(',').toStdString());
+  }
   if (app == nullptr) {
     launchExternal(appId);
     return desktop::kNoWindow;
@@ -249,6 +337,7 @@ bool ShellWindow::closeWindow(WindowId id) {
 }
 
 void ShellWindow::onWindowEvent(const WindowEvent& e) {
+  if (taskView_ != nullptr && taskView_->isVisible()) QTimer::singleShot(0, taskView_, [this] { taskView_->refresh(); });
   switch (e.kind) {
     case WindowEvent::Created: {
       if (pendingContent_ == nullptr) break;
@@ -305,10 +394,28 @@ void ShellWindow::onWindowEvent(const WindowEvent& e) {
 
 // ---- Start menu ------------------------------------------------------------------------------------
 
+void ShellWindow::showTaskView() {
+  taskbar_->closeFlyout();
+  if (startMenu_->isVisible()) startMenu_->close();
+  taskView_->setGeometry(desktop_->geometry());  // everything except the taskbar, which stays usable (its Task View button closes the overview)
+  taskView_->open();
+  taskView_->raise();
+  taskbar_->raise();
+}
+void ShellWindow::toggleTaskView() {
+  if (taskView_->isVisible()) taskView_->close();
+  else showTaskView();
+}
+
 void ShellWindow::showStartMenu() {
   taskbar_->closeFlyout();
   taskbar_->setStartActive(true);
-  startMenu_->openMenu(taskbar_->startRect().translated(taskbar_->pos()));
+  if (taskbar_->autoHide() && !barShown_) {
+    barShown_ = true;
+    shownTimer_.restart();
+    taskbar_->setGeometry(barRect(true));
+  }
+  startMenu_->openMenu(taskbar_->startRect().translated(taskbar_->pos()), taskbar_->atTop(), taskbar_->thickness());
   if (aiBar_ != nullptr && aiBar_->isVisible()) aiBar_->raise();
   if (aiCursor_ != nullptr) aiCursor_->raise();
 }
@@ -353,6 +460,16 @@ QStringList ShellWindow::powerCommand(PowerAction action) {
   switch (action) {
     case PowerAction::Restart: return {"systemctl", "reboot"};
     case PowerAction::ShutDown: return {"systemctl", "poweroff"};
+    case PowerAction::Suspend: return {"systemctl", "suspend"};
+    case PowerAction::Lock: {
+      for (const char* locker : {"swaylock", "gtklock", "waylock"})
+        if (!QStandardPaths::findExecutable(locker).isEmpty()) return {locker, "-f"};
+      return {};
+    }
+    case PowerAction::LogOut: {
+      const QString sid = qEnvironmentVariable("XDG_SESSION_ID");
+      return sid.isEmpty() ? QStringList() : QStringList{"loginctl", "terminate-session", sid};
+    }
     case PowerAction::ExitDesktop: return {};
   }
   return {};
@@ -360,18 +477,24 @@ QStringList ShellWindow::powerCommand(PowerAction action) {
 
 void ShellWindow::requestPower(PowerAction action) {
   const bool dry = qEnvironmentVariableIntValue("SCREW_POWER_DRY_RUN") != 0;
-  const QString what = action == PowerAction::Restart ? "restart the computer" : action == PowerAction::ShutDown ? "shut down the computer" : "exit the SCREW desktop";
-  if (!dry) {
+  const QString what = action == PowerAction::Restart ? "restart the computer" : action == PowerAction::ShutDown ? "shut down the computer" : action == PowerAction::LogOut ? "log out" : "exit the SCREW desktop";
+  const bool confirm = action == PowerAction::Restart || action == PowerAction::ShutDown || action == PowerAction::LogOut || action == PowerAction::ExitDesktop;
+  if (!dry && confirm) {
     const auto answer = QMessageBox::question(this, "SCREW OS", "Do you want to " + what + "?\nUnsaved work in open applications will be lost.",
                                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
     if (answer != QMessageBox::Yes) return;
   }
-  if (action == PowerAction::ExitDesktop) {
+  QStringList cmd = powerCommand(action);
+  if (action == PowerAction::ExitDesktop || (action == PowerAction::LogOut && cmd.isEmpty())) {
+    // No login-manager session to end: closing the desktop is the log-out.
     if (dry) showNotification("Dry run", "Would exit the desktop.");
     else emit ctx_.quitRequested();
     return;
   }
-  const QStringList cmd = powerCommand(action);
+  if (cmd.isEmpty()) {
+    showNotification("Lock screen unavailable", "No screen locker (swaylock, gtklock or waylock) is installed on this system.");
+    return;
+  }
   if (dry) {
     showNotification("Dry run", "Would run: " + cmd.join(' '));
     return;
@@ -408,7 +531,7 @@ void ShellWindow::showNotificationCenter() {
   toast_->hide();  // the center shows the same information
   taskbar_->closeFlyout();
   if (startMenu_->isVisible()) startMenu_->close();
-  center_->openMenu(QRect(taskbar_->notifyAnchor().translated(taskbar_->pos())));
+  center_->openMenu(QRect(taskbar_->notifyAnchor().translated(taskbar_->pos())), taskbar_->atTop(), taskbar_->thickness());
 }
 
 QStringList ShellWindow::notificationHistory() const {
@@ -480,11 +603,13 @@ void ShellWindow::showDesktop() {
 
 void ShellWindow::showBarMenu(const QPoint& globalPos) {
   QMenu menu(this);
+  menu.addAction("Taskbar settings", this, [this] { openApp("org.screwos.settings", "personalization.taskbar"); });
   menu.addAction("Task Manager", this, [this] { openApp("org.screwos.taskmanager"); });
-  menu.addAction("Taskbar and desktop settings", this, [this] { openApp("org.screwos.appearance"); });
-  menu.addAction("Settings", this, [this] { openApp("org.screwos.settings"); });
   menu.addSeparator();
+  menu.addAction("Search", this, [this] { showStartMenu(); });
+  menu.addAction("Task View", this, [this] { showTaskView(); });
   menu.addAction("Show desktop", this, [this] { showDesktop(); });
+  menu.addSeparator();
   QAction* lock = menu.addAction("Lock the taskbar", this, [this] {
     ctx_.themes().setSetting("taskbar.locked", taskbarLocked() ? "0" : "1");
     taskbar_->setLocked(taskbarLocked());
@@ -492,6 +617,15 @@ void ShellWindow::showBarMenu(const QPoint& globalPos) {
   lock->setCheckable(true);
   lock->setChecked(taskbarLocked());
   lock->setToolTip("When locked, apps cannot be pinned, unpinned or reordered by drag");
+  QAction* hide = menu.addAction("Automatically hide the taskbar", this, [this] { ctx_.themes().setSetting("taskbar.autohide", taskbar_->autoHide() ? "0" : "1"); });
+  hide->setCheckable(true);
+  hide->setChecked(taskbar_->autoHide());
+  QMenu* pos = menu.addMenu("Taskbar position");
+  for (const auto& [label, value] : {std::pair<const char*, const char*>{"Bottom", "bottom"}, {"Top", "top"}}) {
+    QAction* a = pos->addAction(label, this, [this, v = std::string(value)] { ctx_.themes().setSetting("taskbar.position", v); });
+    a->setCheckable(true);
+    a->setChecked(taskbar_->atTop() == (std::string(value) == "top"));
+  }
   menu.addSeparator();
   menu.addAction("Restart taskbar", this, [this] {
     if (startMenu_->isVisible()) startMenu_->close();
@@ -534,10 +668,10 @@ void ShellWindow::showNotification(const QString& title, const QString& body, co
   notifications_->add(app, title, body);
   if (ctx_.themes().config().getString("notify.dnd") == "1") return;  // Do not disturb: recorded, but no pop-up
   if (ctx_.sounds()) ctx_.sounds()->play(SoundPlayer::Event::Notification);
-  toast_->setStyleSheet("#toast{background:#14203A;color:#E6EAF2;border:1px solid #334163;border-radius:8px;}");
+  toast_->setStyleSheet(style::themed("#toast{background:#14203A;color:#E6EAF2;border:1px solid #334163;border-radius:8px;}"));
   toast_->setText(QString("<b>%1</b><br>%2").arg(title.toHtmlEscaped(), body.toHtmlEscaped()));
   toast_->adjustSize();
-  toast_->move(width() - toast_->width() - 8, height() - taskbar_->height() - toast_->height() - 8);
+  toast_->move(width() - toast_->width() - 8, taskbar_->atTop() ? taskbar_->height() + 8 : height() - (taskbar_->autoHide() ? 0 : taskbar_->height()) - toast_->height() - 8);
   toast_->raise();
   toast_->show();
   toastTimer_->start(static_cast<int>(std::clamp<std::int64_t>(ctx_.themes().config().getInt("notify.timeout", 5), 2, 30)) * 1000);
@@ -561,6 +695,7 @@ void ShellWindow::installShortcuts() {
   add(QKeySequence(Qt::META | Qt::Key_S), [this] { showStartMenu(); });
   add(QKeySequence(Qt::META | Qt::Key_V), [this] { taskbar_->openFlyout("clipboard"); });
   add(QKeySequence(Qt::META | Qt::Key_D), [this] { showDesktop(); });
+  add(QKeySequence(Qt::META | Qt::Key_Tab), [this] { toggleTaskView(); });
   add(QKeySequence(Qt::META | Qt::Key_N), [this] {
     if (center_->isVisible()) center_->close();
     else showNotificationCenter();

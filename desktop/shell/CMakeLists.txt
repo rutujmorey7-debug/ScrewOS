@@ -9,7 +9,7 @@ target_link_libraries(screw_shell_aidesk PUBLIC Qt6::Widgets screw::desktop scre
 set_target_properties(screw_shell_aidesk PROPERTIES AUTOMOC ON)
 
 add_executable(screw-shell
-  main.cpp notepad.cpp calculator.cpp paint.cpp terminal.cpp classic_apps.h ai_service.cpp ai_window.cpp ai_service.h ai_window.h theme_manager.cpp shell_context.cpp app_frame.cpp taskbar.cpp flyout.cpp volume_control.cpp system_controls.cpp notification_model.cpp search_engine.cpp clipboard_history.cpp notification_center.cpp start_menu.cpp desktop_view.cpp
+  main.cpp notepad.cpp calculator.cpp paint.cpp terminal.cpp classic_apps.h ai_service.cpp ai_window.cpp ai_service.h ai_window.h theme_manager.cpp shell_context.cpp app_frame.cpp taskbar.cpp task_view.cpp task_view.h screw_logo.cpp screw_logo.h flyout.cpp volume_control.cpp system_controls.cpp notification_model.cpp search_engine.cpp clipboard_history.cpp notification_center.cpp start_menu.cpp desktop_view.cpp
   builtin_apps.cpp shell_window.cpp
   settings/settings_components.cpp settings/settings_catalog.cpp settings/settings_sysinfo.cpp settings/settings_storage.cpp settings/pages_system.cpp settings/pages_personalization.cpp settings/pages_display.cpp ui/fluent.cpp settings/pages_apps.cpp settings/pages_developer.cpp
   settings/pages_drives.cpp

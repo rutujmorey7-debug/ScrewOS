@@ -36,7 +36,7 @@ class StartMenu : public Flyout {
   StartMenu(ShellContext& context, QWidget* shell);
 
   /// Rebuilds the entry list and pinned grid, resets to the home page and shows the menu above the Start button.
-  void openMenu(const QRect& startRect);
+  void openMenu(const QRect& startRect, bool below = false, int barThickness = 48);
 
   // Introspection for tests.
   QString page() const;  ///< "home", "all" or "search".
@@ -71,6 +71,8 @@ class StartMenu : public Flyout {
   void activate(const SearchResult& r);
   void loadEntries();
   void rebuildPinned();
+  void rebuildRecommended();
+  void restyle();
   void rebuildAll();
   void search(const QString& text);
   void entryContextMenu(const QString& appId, const QPoint& globalPos);
@@ -82,6 +84,8 @@ class StartMenu : public Flyout {
   QLineEdit* search_;
   QStackedWidget* pages_;
   QWidget* pinnedHost_;
+  QWidget* recHeader_ = nullptr;
+  QWidget* recHost_ = nullptr;
   QGridLayout* pinnedGrid_;
   QWidget* allHost_;
   QVBoxLayout* allCol_;

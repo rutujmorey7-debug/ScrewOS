@@ -97,7 +97,7 @@ void NotificationCenter::rebuild() {
       if (n.app != app) continue;
       auto* card = new QWidget(host_);
       card->setObjectName("ncCard");
-      card->setStyleSheet("QWidget#ncCard{background:#1B2A4A;border-radius:8px;}");
+      card->setStyleSheet(style::themed("QWidget#ncCard{background:#1B2A4A;border-radius:8px;}"));
       auto* cl = new QHBoxLayout(card);
       cl->setContentsMargins(10, 8, 6, 8);
       auto* text = new QVBoxLayout();
@@ -128,10 +128,11 @@ void NotificationCenter::rebuild() {
   list_->addStretch(1);
 }
 
-void NotificationCenter::openMenu(const QRect& anchor) {
+void NotificationCenter::openMenu(const QRect& anchor, bool below, int barThickness) {
+  setStyleSheet(style::flyoutStyleSheet());
   rebuild();
-  setFixedHeight(qMax(260, qMin(560, parentWidget()->height() - style::kBarHeight - 24)));
-  openAbove(anchor, true);
+  setFixedHeight(qMax(260, qMin(560, parentWidget()->height() - barThickness - 24)));
+  openNear(anchor, 1, below);
 }
 
 }  // namespace screw::shell

@@ -16,6 +16,9 @@ class Flyout : public QWidget {
 
   /// Shows the panel just above `anchor` (shell coordinates), left- or right-aligned to it, kept inside the shell window.
   void openAbove(const QRect& anchor, bool alignRight);
+  /// Opens next to `anchor`: above it (taskbar at the bottom) or below it (taskbar at the top); align 0 = left edges, 1 = right edges,
+  /// 2 = centred on the parent window (the Start menu).
+  void openNear(const QRect& anchor, int align, bool below);
   void close();
   /// True for a moment after the panel was closed by an outside click: the opener uses it so clicking its own button
   /// toggles the panel instead of closing and instantly reopening it.

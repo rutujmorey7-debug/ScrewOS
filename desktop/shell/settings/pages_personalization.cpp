@@ -219,6 +219,12 @@ class FontsPage : public SettingsPage {
 class StartPage : public SettingsPage {
  public:
   explicit StartPage(ShellContext& ctx) : SettingsPage("Start", "Choose which apps are pinned to the Start menu."), ctx_(ctx) {
+    addSection("Start menu");
+    recommended_ = new SettingsToggle(widget());
+    recommended_->setObjectName("startRecommended");
+    addSetting("Show recommended items", "Recently used apps and files in the Start menu. Turn off to hide the Recommended section.", recommended_);
+    connect(recommended_, &QAbstractButton::toggled, this, [this](bool on) { ctx_.themes().setSetting("start.recommended", on ? "1" : "0"); });
+
     addSection("Pinned apps");
     listHost_ = new QWidget(widget());
     list_ = new QVBoxLayout(listHost_);
@@ -235,6 +241,7 @@ class StartPage : public SettingsPage {
     refresh();
   }
   void refresh() override {
+    recommended_->setCheckedSilently(ctx_.themes().config().getString("start.recommended") != "0");
     while (QLayoutItem* it = list_->takeAt(0)) {
       if (QWidget* w = it->widget()) {
         w->hide();
@@ -264,6 +271,7 @@ class StartPage : public SettingsPage {
   ShellContext& ctx_;
   QWidget* listHost_;
   QVBoxLayout* list_;
+  SettingsToggle* recommended_ = nullptr;
 };
 
 // ---- Taskbar ------------------------------------------------------------------------------------------
@@ -271,6 +279,34 @@ class StartPage : public SettingsPage {
 class TaskbarPage : public SettingsPage {
  public:
   explicit TaskbarPage(ShellContext& ctx) : SettingsPage("Taskbar", "Clock format, which buttons and indicators appear, and pinned apps."), ctx_(ctx) {
+    addSection("Appearance");
+    auto dropdown = [this](const char* name, const char* title, const char* desc, std::initializer_list<std::pair<const char*, const char*>> choices, const char* key) {
+      auto* d = new SettingsDropdown(widget());
+      d->setObjectName(name);
+      for (const auto& [label, value] : choices) d->addChoice(label, value);
+      addSetting(title, desc, d);
+      connect(d, &QComboBox::activated, this, [this, d, key] { ctx_.themes().setSetting(key, d->value().toStdString()); });
+      dropdowns_[key] = d;
+    };
+    auto slider = [this](const char* name, const char* title, const char* desc, int lo, int hi, const char* suffix, const char* key) {
+      auto* sl = new SettingsSlider(lo, hi, suffix, widget());
+      sl->setObjectName(name);
+      addSetting(title, desc, sl);
+      connect(sl, &SettingsSlider::valueChanged, this, [this, key](int v) { ctx_.themes().setSetting(key, std::to_string(v)); });
+      sliders_[key] = sl;
+    };
+    dropdown("taskbarTheme", "Taskbar and Start theme", "Light or dark taskbar, Start menu and pop-ups. Auto follows the desktop theme.", {{"Auto (follow desktop theme)", "auto"}, {"Dark", "dark"}, {"Light", "light"}}, "taskbar.theme");
+    dropdown("taskbarPosition", "Taskbar position", "Screen edge for the taskbar.", {{"Bottom", "bottom"}, {"Top", "top"}}, "taskbar.position");
+    dropdown("taskbarAlign", "Taskbar alignment", "Application buttons next to Task View, or centred.", {{"Left", "left"}, {"Center", "center"}}, "taskbar.align");
+    dropdown("searchStyle", "Search style", "A search box when there is room, or a search button.", {{"Search box", "box"}, {"Search button", "button"}}, "taskbar.search");
+    slider("taskbarHeight", "Taskbar height", "Height of the taskbar.", 36, 64, " px", "taskbar.height");
+    slider("taskbarIcon", "Icon size", "Size of application icons.", 16, 32, " px", "taskbar.icon_size");
+    slider("taskbarTransparency", "Taskbar transparency", "Lower values let more of the desktop show through. Ignored when reduced graphics is on.", 0, 100, " %", "taskbar.transparency");
+    autoHide_ = new SettingsToggle(widget());
+    autoHide_->setObjectName("autoHide");
+    addSetting("Automatically hide the taskbar", "Slides away when the pointer leaves it; touch the screen edge to bring it back.", autoHide_);
+    connect(autoHide_, &QAbstractButton::toggled, this, [this](bool on) { ctx_.themes().setSetting("taskbar.autohide", on ? "1" : "0"); });
+
     addSection("Clock");
     clock_ = new SettingsDropdown(widget());
     clock_->setObjectName("clockFormat");
@@ -285,7 +321,7 @@ class TaskbarPage : public SettingsPage {
       const char* title;
       const char* desc;
     };
-    for (const Item& it : {Item{"search", "Search button", "Opens search from the taskbar."}, Item{"clipboard", "Clipboard history", "Recent copied text."},
+    for (const Item& it : {Item{"search", "Search", "Search box or button that opens Start."}, Item{"taskview", "Task View", "The Task View button (virtual desktops and open windows)."}, Item{"tray", "System tray", "Network, volume, battery, Bluetooth, keyboard and clipboard indicators."}, Item{"desktop", "Show desktop strip", "The thin button at the far right edge."}, Item{"clipboard", "Clipboard history", "Recent copied text."},
                            Item{"network", "Network indicator", "Wi-Fi or wired status (only appears if the computer has a network interface)."},
                            Item{"volume", "Volume indicator", "Sound level (only appears if a sound card exists)."},
                            Item{"battery", "Battery indicator", "Only appears on computers with a battery."},
@@ -316,9 +352,21 @@ class TaskbarPage : public SettingsPage {
     clock_->setValueSilently(ctx_.themes().config().getString("clock.format") == "12" ? "12" : "24");
     for (auto& [key, t] : toggles_) t->setCheckedSilently(ctx_.themes().config().getString(std::string("taskbar.show.") + key) != "0");
     lock_->setCheckedSilently(ctx_.themes().config().getString("taskbar.locked") == "1");
+    autoHide_->setCheckedSilently(ctx_.themes().config().getString("taskbar.autohide") == "1");
+    const auto& cfg = ctx_.themes().config();
+    static const std::map<std::string, std::string> defaults = {{"taskbar.theme", "auto"}, {"taskbar.position", "bottom"}, {"taskbar.align", "left"}, {"taskbar.search", "box"}};
+    for (auto& [key, d] : dropdowns_) {
+      const std::string v = cfg.getString(key);
+      d->setValueSilently(QString::fromStdString(v.empty() ? defaults.at(key) : v));
+    }
+    static const std::map<std::string, int> sdef = {{"taskbar.height", 46}, {"taskbar.icon_size", 26}, {"taskbar.transparency", 93}};
+    for (auto& [key, sl] : sliders_) sl->setValueSilently(static_cast<int>(cfg.getInt(key, sdef.at(key))));
   }
 
  private:
+  std::map<std::string, SettingsDropdown*> dropdowns_;
+  std::map<std::string, SettingsSlider*> sliders_;
+  SettingsToggle* autoHide_ = nullptr;
   ShellContext& ctx_;
   SettingsDropdown* clock_;
   SettingsToggle* lock_;
@@ -338,10 +386,10 @@ void registerPersonalizationPages(Catalog& c) {
          {{"Theme", {"preset", "high contrast", "classic", "flat"}}, {"Reset appearance", {"default", "restore"}}},
          [](ShellContext& ctx) -> SettingsPage* { return new ThemesPage(ctx); }});
   c.add({"personalization.start", "Personalization", "Start", "Pinned apps on Start", {"pinned", "menu", "apps"},
-         {{"Pinned apps", {"start menu", "unpin"}}, {"Reset pinned apps", {"default"}}},
+         {{"Show recommended items", {"recent", "recommendations"}}, {"Pinned apps", {"start menu", "unpin"}}, {"Reset pinned apps", {"default"}}},
          [](ShellContext& ctx) -> SettingsPage* { return new StartPage(ctx); }});
-  c.add({"personalization.taskbar", "Personalization", "Taskbar", "Clock, indicators and pinned apps", {"clock", "tray", "panel", "icons"},
-         {{"Clock format", {"12-hour", "24-hour", "time"}}, {"Search button", {"taskbar"}}, {"Clipboard history", {"taskbar", "tray"}}, {"Network indicator", {"wifi", "tray"}},
+  c.add({"personalization.taskbar", "Personalization", "Taskbar", "Position, size, search, auto-hide, theme, indicators and pinned apps", {"clock", "tray", "panel", "icons", "autohide", "position", "height", "transparency", "alignment", "task view", "search box", "theme"},
+         {{"Clock format", {"12-hour", "24-hour", "time"}}, {"Taskbar and Start theme", {"dark", "light"}}, {"Taskbar position", {"top", "bottom"}}, {"Taskbar alignment", {"center", "left"}}, {"Search style", {"box", "button"}}, {"Taskbar height", {"size"}}, {"Icon size", {"icons"}}, {"Taskbar transparency", {"acrylic"}}, {"Automatically hide the taskbar", {"autohide"}}, {"Search", {"taskbar"}}, {"Task View", {"virtual desktops"}}, {"System tray", {"indicators"}}, {"Show desktop strip", {}}, {"Clipboard history", {"taskbar", "tray"}}, {"Network indicator", {"wifi", "tray"}},
           {"Volume indicator", {"sound", "tray"}}, {"Battery indicator", {"power", "tray"}}, {"Lock the taskbar", {"pin"}}, {"Reset pinned apps", {"taskbar"}}},
          [](ShellContext& ctx) -> SettingsPage* { return new TaskbarPage(ctx); }});
   c.add({"personalization.fonts", "Personalization", "Fonts", "System font and text size", {"font", "text size", "typeface"},

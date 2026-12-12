@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QStringList>
 #include <vector>
 #include <QWidget>
@@ -25,8 +26,9 @@ class StartMenu;
 class NotificationModel;
 class NotificationCenter;
 class Taskbar;
+class TaskView;
 
-enum class PowerAction { ExitDesktop, Restart, ShutDown };
+enum class PowerAction { ExitDesktop, Restart, ShutDown, Suspend, Lock, LogOut };
 
 /// The desktop shell: wallpaper with icons, the taskbar and the application windows. It connects the
 /// pure window model (desktop::WindowManager) to AppFrame widgets, keeps the taskbar in sync, builds
@@ -57,6 +59,12 @@ class ShellWindow : public QWidget {
   void showNotificationCenter();
   void runCommand(const QString& commandId);  ///< Fixed commands from search (shutdown, dark mode, ...).
   void openPath(const QString& path, bool isDir);
+  void showTaskView();
+  void toggleTaskView();
+  TaskView* taskView() const noexcept { return taskView_; }
+  bool taskbarShown() const noexcept { return barShown_; }
+  void pollAutoHide();  ///< Called by a timer; public so tests can drive it.
+  void applyChromeTheme();
   void showDesktop();  ///< Minimizes every window; calling it again restores them.
   bool taskbarLocked() const;
 
@@ -97,6 +105,11 @@ class ShellWindow : public QWidget {
   NotificationCenter* center_ = nullptr;
   std::vector<desktop::WindowId> hiddenByShowDesktop_;
   void showBarMenu(const QPoint& globalPos);
+  QRect barRect(bool shown) const;
+  TaskView* taskView_ = nullptr;
+  QTimer* autoHideTimer_ = nullptr;
+  QElapsedTimer shownTimer_;
+  bool barShown_ = true;
   int cascade_ = 0;
 };
 

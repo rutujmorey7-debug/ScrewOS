@@ -24,6 +24,11 @@
 #include "app_registry.h"
 #include "flyout.h"
 #include "pinning.h"
+#include "screw_logo.h"
+#include <QDir>
+#include <QFile>
+#include <QFontMetrics>
+#include <QVariantAnimation>
 #include "screw/desktop/system_status.h"
 #include "shell_context.h"
 #include "shell_style.h"
@@ -59,13 +64,43 @@ QString appDisplayName(ShellContext& ctx, const QString& appId, const QString& f
 /// Start button, pinned/running application button: a rounded hover plate, an icon tile and a state indicator.
 class AppButton : public QAbstractButton {
  public:
-  enum class Kind { Start, Search, App };
+  enum class Kind { Start, Search, SearchBox, TaskView, Desktop, App };
   explicit AppButton(Kind kind, QWidget* parent) : QAbstractButton(parent), kind_(kind) {
     setFocusPolicy(Qt::NoFocus);
     setContextMenuPolicy(Qt::CustomContextMenu);
     setFixedSize(kItemW, kItemH);
     setCursor(Qt::PointingHandCursor);
+    setMouseTracking(true);
+    hoverAnim_.setDuration(140);
+    hoverAnim_.setEasingCurve(QEasingCurve::OutCubic);
+    connect(&hoverAnim_, &QVariantAnimation::valueChanged, this, [this](const QVariant& v) { hover_ = v.toDouble(); update(); });
+    spinAnim_.setDuration(320);
+    spinAnim_.setEasingCurve(QEasingCurve::OutCubic);
+    spinAnim_.setStartValue(0.0);
+    spinAnim_.setEndValue(90.0);
+    connect(&spinAnim_, &QVariantAnimation::valueChanged, this, [this](const QVariant& v) { rot_ = v.toDouble(); update(); });
+    connect(&spinAnim_, &QVariantAnimation::finished, this, [this] { rot_ = 0.0; update(); });  // one quarter turn is the same picture
   }
+  Kind kind() const { return kind_; }
+  void setKind(Kind k) { kind_ = k; update(); }
+  /// Sizes in pixels: button width/height and the icon tile edge.
+  void setMetrics(int w, int h, int tile) {
+    tile_ = tile;
+    setFixedSize(w, h);
+    update();
+  }
+  /// Maps a base animation time to the real one (0 = animations off or reduced); set by the taskbar from the motion settings.
+  std::function<int(double)> animMs;
+  double rotation() const { return rot_; }
+  /// A single quarter turn of the Start logo (never continuous).
+  void spin() {
+    const int ms = animMs ? animMs(320) : 0;
+    if (ms <= 0 || kind_ != Kind::Start) return;
+    spinAnim_.setDuration(ms);
+    spinAnim_.stop();
+    spinAnim_.start();
+  }
+  QString placeholder;
   void setApp(const QString& glyph, const QString& name) {
     glyph_ = style::glyphFor(glyph, name);
     color_ = style::tileColor(name);
@@ -83,18 +118,60 @@ class AppButton : public QAbstractButton {
   int windows() const { return windows_; }
   bool active() const { return active_; }
   std::function<void()> onMiddleClick;
-  QSize sizeHint() const override { return {kItemW, kItemH}; }
+  QSize sizeHint() const override { return size(); }
 
  protected:
   void paintEvent(QPaintEvent*) override {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     const QRectF plate = QRectF(rect()).adjusted(1, 1, -1, -1);
+    if (kind_ == Kind::SearchBox) {
+      p.setPen(QPen(underMouse() ? style::accent() : style::panelBorder(), 1));
+      p.setBrush(isDown() ? style::pressed() : style::field());
+      p.drawRoundedRect(plate.adjusted(0.5, 3, -0.5, -3), style::kItemRadius, style::kItemRadius);
+      const QPointF c(plate.left() + 18, plate.center().y() - 1);
+      p.setPen(QPen(style::muted(), 1.6, Qt::SolidLine, Qt::RoundCap));
+      p.setBrush(Qt::NoBrush);
+      p.drawEllipse(QPointF(c.x() - 1, c.y() - 1), 5, 5);
+      p.drawLine(QPointF(c.x() + 2.5, c.y() + 2.5), QPointF(c.x() + 6.5, c.y() + 6.5));
+      p.setFont(style::uiFont(9));
+      const QRectF tr(plate.left() + 34, plate.top(), plate.width() - 42, plate.height());
+      p.drawText(tr, Qt::AlignVCenter | Qt::AlignLeft, QFontMetrics(p.font()).elidedText(placeholder, Qt::ElideRight, static_cast<int>(tr.width())));
+      return;
+    }
+    if (kind_ == Kind::Desktop) {
+      p.setPen(Qt::NoPen);
+      if (isDown()) p.setBrush(style::pressed());
+      else if (underMouse()) p.setBrush(style::hover());
+      else p.setBrush(Qt::NoBrush);
+      p.drawRect(rect());
+      p.setPen(QPen(style::panelBorder(), 1));
+      p.drawLine(0, 6, 0, height() - 6);
+      return;
+    }
+    if (kind_ == Kind::Start) {
+      // Soft glow that fades in on hover, then the flat screw-head mark: smaller while pressed, one quarter turn after a click.
+      const QPointF c0 = rect().center();
+      if (hover_ > 0.01 || active_) {
+        QRadialGradient g(c0, qMin(width(), height()) * 0.62);
+        QColor a = style::accent();
+        a.setAlphaF(qMax(hover_ * 0.45, active_ ? 0.30 : 0.0));
+        g.setColorAt(0, a);
+        a.setAlpha(0);
+        g.setColorAt(1, a);
+        p.setPen(Qt::NoPen);
+        p.setBrush(g);
+        p.drawRect(rect());
+      }
+      const qreal edge = tile_ * (isDown() ? 0.78 : 0.92 + 0.08 * hover_);
+      paintScrewLogo(p, QRectF(c0.x() - edge / 2, c0.y() - edge / 2, edge, edge), active_ ? style::accent() : style::text(), rot_);
+      return;
+    }
+    p.setPen(Qt::NoPen);
     if (isDown()) p.setBrush(style::pressed());
     else if (underMouse()) p.setBrush(style::hover());
-    else if (active_ && kind_ == Kind::App) p.setBrush(QColor(30, 41, 70));
+    else if (active_ && kind_ == Kind::App) p.setBrush(style::activePlate());
     else p.setBrush(Qt::NoBrush);
-    p.setPen(Qt::NoPen);
     p.drawRoundedRect(plate, style::kItemRadius, style::kItemRadius);
     const QPointF c = rect().center() - QPointF(0, kind_ == Kind::App ? 1.5 : 0);
     if (kind_ == Kind::Search) {
@@ -104,19 +181,16 @@ class AppButton : public QAbstractButton {
       p.drawLine(QPointF(c.x() + 2.5, c.y() + 2.5), QPointF(c.x() + 8, c.y() + 8));
       return;
     }
-    if (kind_ == Kind::Start) {
-      // Four calm squares, the usual Start mark.
-      const qreal s = 7, g = 2;
-      p.setBrush(active_ ? QColor(147, 197, 253) : style::accent());
-      for (int i = 0; i < 4; ++i) {
-        const QPointF o(c.x() - s - g / 2 + (i % 2) * (s + g), c.y() - s - g / 2 + (i / 2) * (s + g));
-        p.drawRoundedRect(QRectF(o, QSizeF(s, s)), 1.5, 1.5);
-      }
+    if (kind_ == Kind::TaskView) {
+      p.setPen(QPen(style::text(), 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      p.setBrush(Qt::NoBrush);
+      p.drawRoundedRect(QRectF(c.x() - 9, c.y() - 7, 13, 10), 2, 2);
+      p.drawRoundedRect(QRectF(c.x() - 4, c.y() - 3, 13, 10), 2, 2);
       return;
     }
-    const QRectF tile(c.x() - 13, c.y() - 13, 26, 26);
+    const QRectF tile(c.x() - tile_ / 2.0, c.y() - tile_ / 2.0, tile_, tile_);
     p.setBrush(color_);
-    p.drawRoundedRect(tile, 7, 7);
+    p.drawRoundedRect(tile, tile_ * 0.27, tile_ * 0.27);
     p.setPen(Qt::white);
     p.setFont(style::uiFont(glyph_.size() > 1 ? 8 : 10, true));
     p.drawText(tile, Qt::AlignCenter, glyph_);
@@ -135,10 +209,26 @@ class AppButton : public QAbstractButton {
     }
     QAbstractButton::mouseReleaseEvent(e);
   }
-  void enterEvent(QEnterEvent*) override { update(); }
-  void leaveEvent(QEvent*) override { update(); }
+  void enterEvent(QEnterEvent*) override { animateHover(1.0); }
+  void leaveEvent(QEvent*) override { animateHover(0.0); }
 
  private:
+  void animateHover(double to) {
+    const int ms = animMs ? animMs(140) : 0;
+    hoverAnim_.stop();
+    if (ms <= 0) {
+      hover_ = to;
+      update();
+      return;
+    }
+    hoverAnim_.setDuration(ms);
+    hoverAnim_.setStartValue(hover_);
+    hoverAnim_.setEndValue(to);
+    hoverAnim_.start();
+  }
+  QVariantAnimation hoverAnim_, spinAnim_;
+  double hover_ = 0.0, rot_ = 0.0;
+  int tile_ = 26;
   Kind kind_;
   QString glyph_;
   QColor color_ = style::accent();
@@ -149,12 +239,12 @@ class AppButton : public QAbstractButton {
 /// Tray indicator (network, volume, battery, notifications) or the clock: painted, no text widgets, no images.
 class TrayButton : public QAbstractButton {
  public:
-  enum class Icon { Network, Volume, Battery, Bell, Clipboard, Clock };
+  enum class Icon { Network, Volume, Battery, Bell, Clipboard, Clock, Keyboard, Bluetooth };
   TrayButton(Icon icon, QWidget* parent) : QAbstractButton(parent), icon_(icon) {
     setFocusPolicy(Qt::NoFocus);
     setCursor(Qt::PointingHandCursor);
     setFixedHeight(kItemH);
-    setFixedWidth(icon == Icon::Clock ? 88 : 34);
+    setFixedWidth(icon == Icon::Clock ? 88 : icon == Icon::Keyboard ? 40 : 34);
   }
   // Network
   void setNetwork(bool wireless, bool connected) {
@@ -213,6 +303,22 @@ class TrayButton : public QAbstractButton {
         p.drawLine(QPointF(c.x() - 3, c.y() - 1), QPointF(c.x() + 3, c.y() - 1));
         p.drawLine(QPointF(c.x() - 3, c.y() + 3), QPointF(c.x() + 3, c.y() + 3));
         break;
+      case Icon::Keyboard:
+        p.setFont(style::uiFont(9, true));
+        p.drawText(rect(), Qt::AlignCenter, top_);
+        break;
+      case Icon::Bluetooth: {
+        // The rune: a vertical stroke with two arrow heads.
+        QPainterPath b;
+        b.moveTo(c.x() - 5, c.y() - 5);
+        b.lineTo(c.x() + 5, c.y() + 5);
+        b.lineTo(c.x(), c.y() + 9);
+        b.lineTo(c.x(), c.y() - 9);
+        b.lineTo(c.x() + 5, c.y() - 5);
+        b.lineTo(c.x() - 5, c.y() + 5);
+        p.drawPath(b);
+        break;
+      }
       case Icon::Clock: {
         p.setFont(style::uiFont(9));
         const QRect r = rect().adjusted(4, 4, -4, -4);
@@ -323,6 +429,7 @@ Taskbar::Taskbar(ShellContext& context, QWidget* parent) : QWidget(parent), ctx_
   start_ = new AppButton(AppButton::Kind::Start, this);
   start_->setToolTip("Start (Meta or Ctrl+Esc)");
   connect(start_, &QAbstractButton::clicked, this, &Taskbar::startClicked);
+  connect(start_, &QAbstractButton::clicked, start_, &AppButton::spin);
 
   net_ = new TrayButton(TrayButton::Icon::Network, this);
   snd_ = new TrayButton(TrayButton::Icon::Volume, this);
@@ -331,9 +438,22 @@ Taskbar::Taskbar(ShellContext& context, QWidget* parent) : QWidget(parent), ctx_
   clip_ = new TrayButton(TrayButton::Icon::Clipboard, this);
   clip_->setToolTip("Clipboard history (Meta+V)");
   connect(clip_, &QAbstractButton::clicked, this, [this] { toggleFlyout("clipboard", clip_); });
-  search_ = new AppButton(AppButton::Kind::Search, this);
+  search_ = new AppButton(AppButton::Kind::SearchBox, this);
   search_->setToolTip("Search (Meta+S)");
+  search_->placeholder = "Search for apps, settings and documents";
   connect(search_, &QAbstractButton::clicked, this, &Taskbar::searchClicked);
+  taskview_ = new AppButton(AppButton::Kind::TaskView, this);
+  taskview_->setToolTip("Task View (Meta+Tab)");
+  connect(taskview_, &QAbstractButton::clicked, this, &Taskbar::taskViewClicked);
+  desk_ = new AppButton(AppButton::Kind::Desktop, this);
+  desk_->setToolTip("Show desktop (Meta+D)");
+  connect(desk_, &QAbstractButton::clicked, this, &Taskbar::showDesktopClicked);
+  kbd_ = new TrayButton(TrayButton::Icon::Keyboard, this);
+  connect(kbd_, &QAbstractButton::clicked, this, [this] { emit ctx_.openRequested("org.screwos.settings", "time.language"); });
+  bt_ = new TrayButton(TrayButton::Icon::Bluetooth, this);
+  bt_->setToolTip("Bluetooth");
+  connect(bt_, &QAbstractButton::clicked, this, [this] { emit ctx_.openRequested("org.screwos.settings", "devices.bluetooth"); });
+  for (AppButton* b : {start_, search_, taskview_, desk_}) b->animMs = [this](double ms) { return ctx_.themes().animationMs(ms); };
   clipboard_ = new ClipboardHistory(this);
   clipboard_->setEnabled(ctx_.themes().config().getString("clipboard.enabled") != "0");
   if (const int n = static_cast<int>(ctx_.themes().config().getInt("clipboard.max", 25)); n > 0) clipboard_->setMaxEntries(n);
@@ -351,9 +471,9 @@ Taskbar::Taskbar(ShellContext& context, QWidget* parent) : QWidget(parent), ctx_
     if (key == "clipboard.enabled") clipboard_->setEnabled(ctx_.themes().config().getString("clipboard.enabled") != "0");
     else if (key == "clipboard.max") clipboard_->setMaxEntries(static_cast<int>(ctx_.themes().config().getInt("clipboard.max", 25)));
     else if (key == "taskbar.locked") setLocked(ctx_.themes().config().getString("taskbar.locked") == "1");
-    if (key == "clock.format" || key.startsWith("taskbar.show.")) {
+    if (key == "clock.format" || key.startsWith("taskbar.")) {
+      applyMetrics();
       updateTray();
-      layoutItems();
     }
   });
   connect(&ctx_, &ShellContext::clipboardClearRequested, clipboard_, &ClipboardHistory::clear);
@@ -361,6 +481,7 @@ Taskbar::Taskbar(ShellContext& context, QWidget* parent) : QWidget(parent), ctx_
   connect(timer_, &QTimer::timeout, this, [this] { updateTray(); });
   timer_->start(5000);  // clock and sysfs reads are cheap; 5 s keeps the minute display accurate enough
   volume_->refresh();
+  applyMetrics();
   updateTray();
 }
 
@@ -371,9 +492,42 @@ QAbstractButton* Taskbar::startButton() const noexcept { return start_; }
 void Taskbar::paintEvent(QPaintEvent*) {
   QPainter p(this);
   const bool solid = ctx_.themes().effective().reducedGraphics;
-  p.fillRect(rect(), style::bar(solid));
+  const int alpha = 90 + cfgInt("taskbar.transparency", 93, 0, 100) * 165 / 100;  // 0% = see-through-ish, 100% = opaque
+  p.fillRect(rect(), style::bar(solid, alpha));
   p.setPen(style::panelBorder());
-  p.drawLine(0, 0, width(), 0);
+  const int edge = atTop() ? height() - 1 : 0;  // the line faces the desktop
+  p.drawLine(0, edge, width(), edge);
+}
+
+int Taskbar::cfgInt(const char* key, int def, int lo, int hi) const {
+  return static_cast<int>(std::clamp<std::int64_t>(ctx_.themes().config().getInt(key, def), lo, hi));
+}
+bool Taskbar::autoHide() const { return ctx_.themes().config().getString("taskbar.autohide") == "1"; }
+QAbstractButton* Taskbar::taskViewButton() const noexcept { return taskview_; }
+QAbstractButton* Taskbar::showDesktopButton() const noexcept { return desk_; }
+QAbstractButton* Taskbar::searchButton() const noexcept { return search_; }
+QAbstractButton* Taskbar::keyboardButton() const noexcept { return kbd_; }
+QAbstractButton* Taskbar::bluetoothButton() const noexcept { return bt_; }
+bool Taskbar::searchIsBox() const { return search_->kind() == AppButton::Kind::SearchBox; }
+QString Taskbar::keyboardText() const { return kbd_->isHidden() ? QString() : kbd_->topText(); }
+
+void Taskbar::applyMetrics() {
+  const auto& cfg = ctx_.themes().config();
+  thickness_ = cfgInt("taskbar.height", 46, 36, 64);
+  position_ = cfg.getString("taskbar.position") == "top" ? Position::Top : Position::Bottom;
+  itemH_ = thickness_ - 6;
+  tile_ = std::min(cfgInt("taskbar.icon_size", 26, 16, 32), itemH_ - 8);
+  itemW_ = tile_ + 18;
+  const bool box = cfg.getString("taskbar.search") != "button";
+  search_->setKind(box ? AppButton::Kind::SearchBox : AppButton::Kind::Search);
+  search_->setMetrics(box ? 320 : itemW_, itemH_, tile_);
+  start_->setMetrics(itemW_ + 6, itemH_, tile_ + 4);
+  taskview_->setMetrics(itemW_, itemH_, tile_);
+  desk_->setMetrics(12, thickness_, tile_);
+  for (AppItem& it : apps_) it.button->setMetrics(itemW_, itemH_, tile_);
+  for (TrayButton* t : {net_, snd_, bat_, notify_, clip_, clock_, kbd_, bt_}) t->setFixedHeight(itemH_);
+  layoutItems();
+  update();
 }
 
 void Taskbar::resizeEvent(QResizeEvent*) { layoutItems(); }
@@ -395,26 +549,47 @@ void Taskbar::setLocked(bool locked) { locked_ = locked; }
 QRect Taskbar::notifyAnchor() const { return notify_->geometry(); }
 
 void Taskbar::layoutItems() {
-  const int y = (height() - kItemH) / 2;
-  int x = kMargin;
-  start_->move(x, y);
-  x += kItemW + kGap;
-  if (!search_->isHidden()) {
-    search_->move(x, y);
-    x += kItemW + kGap;
+  const int y = (height() - itemH_) / 2;
+  const int bw = width();
+  // Right side first: it decides how much room the application buttons have. Order, right to left: show-desktop strip,
+  // notifications, clock, then the tray indicators.
+  int r = bw;
+  if (!desk_->isHidden()) {
+    r -= desk_->width();
+    desk_->move(r, 0);
   }
-  x += 4;
-  for (AppItem& it : apps_) {
-    it.button->move(x, y);
-    x += kItemW + kGap;
-  }
-  // Tray, right to left.
-  int r = width() - kMargin;
-  for (TrayButton* t : {clock_, notify_, bat_, snd_, net_, clip_}) {
+  r -= kMargin / 2;
+  for (TrayButton* t : {notify_, clock_, bat_, snd_, bt_, net_, kbd_, clip_}) {
     if (t->isHidden()) continue;
     r -= t->width();
     t->move(r, (height() - t->height()) / 2);
     r -= 2;
+  }
+  // Left side: Start, search (a box when there is room, otherwise a button), Task View, then the applications.
+  int x = kMargin;
+  start_->move(x, y);
+  x += start_->width() + kGap;
+  const bool wantBox = ctx_.themes().config().getString("taskbar.search") != "button";
+  const bool room = bw >= 1000;
+  search_->setKind(wantBox && room ? AppButton::Kind::SearchBox : AppButton::Kind::Search);
+  search_->setMetrics(wantBox && room ? 320 : itemW_, itemH_, tile_);
+  if (!search_->isHidden()) {
+    search_->move(x, y);
+    x += search_->width() + kGap;
+  }
+  if (!taskview_->isHidden()) {
+    taskview_->move(x, y);
+    x += taskview_->width() + kGap;
+  }
+  x += 4;
+  const int appsW = static_cast<int>(apps_.size()) * (itemW_ + kGap);
+  if (ctx_.themes().config().getString("taskbar.align") == "center") {
+    const int free = r - x;
+    x += std::max(0, (free - appsW) / 2);
+  }
+  for (AppItem& it : apps_) {
+    it.button->move(x, y);
+    x += itemW_ + kGap;
   }
 }
 
@@ -472,6 +647,22 @@ void Taskbar::updateTray() {
   notify_->setVisible(showItem("notifications"));
   clip_->setVisible(showItem("clipboard"));
   search_->setVisible(showItem("search"));
+  taskview_->setVisible(showItem("taskview"));
+  desk_->setVisible(showItem("desktop"));
+  // Keyboard layout (from the system configuration; the shell has no live layout switcher) and Bluetooth (only if an adapter exists).
+  QString layout = qEnvironmentVariable("XKB_DEFAULT_LAYOUT");
+  if (QFile f("/etc/default/keyboard"); layout.isEmpty() && f.open(QIODevice::ReadOnly)) {
+    for (const QByteArray& line : f.readAll().split('\n'))
+      if (line.startsWith("XKBLAYOUT=")) layout = QString::fromUtf8(line.mid(10)).remove('"').trimmed();
+  }
+  layout = layout.section(',', 0, 0).trimmed();
+  kbd_->setTexts(layout.left(3).toUpper(), {});
+  kbd_->setToolTip(layout.isEmpty() ? QString() : "Keyboard layout: " + layout + " (system setting). Click to change language settings.");
+  kbd_->setVisible(!layout.isEmpty());
+  bt_->setVisible(!QDir("/sys/class/bluetooth").entryList(QDir::Dirs | QDir::NoDotAndDotDot).isEmpty());
+  if (!showItem("tray")) {
+    for (TrayButton* t : {net_, snd_, bat_, bt_, kbd_, clip_}) t->hide();
+  }
   layoutItems();
 }
 
@@ -552,6 +743,7 @@ void Taskbar::refresh() {
       connect(b, &QAbstractButton::clicked, this, [this, appId] { appClicked(appId); });
       connect(b, &QWidget::customContextMenuRequested, this, [this, appId, b](const QPoint& p) { emit appContextMenu(appId, b->mapToGlobal(p)); });
       b->onMiddleClick = [this, appId] { emit closeRequested(appId); };
+      b->setMetrics(itemW_, itemH_, tile_);
       b->show();
       it.button = b;
     }
@@ -742,7 +934,7 @@ void Taskbar::openFlyoutImpl(const QString& which, TrayButton* anchor) {
   });
   flyout_ = f;
   flyoutKind_ = which;
-  f->openAbove(QRect(anchor->mapTo(shell, QPoint(0, 0)), anchor->size()), true);
+  f->openNear(QRect(anchor->mapTo(shell, QPoint(0, 0)), anchor->size()), 1, atTop());
 }
 
 

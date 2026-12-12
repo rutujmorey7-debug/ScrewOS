@@ -519,7 +519,11 @@ void registerBuiltinApps(ShellContext& ctx) {
     a.defaultSize = {1000, 660};
     a.minimumSize = {720, 480};
     a.singleInstance = true;
-    a.create = [](ShellContext& c) -> QWidget* { return new settings::SettingsWindow(c); };
+    a.create = [](ShellContext& c) -> QWidget* {
+      auto* w = new settings::SettingsWindow(c);
+      if (!c.pendingArgument.isEmpty()) w->navigateTo(c.pendingArgument);  // e.g. "personalization.taskbar"
+      return w;
+    };
     reg.add(a);
   }
   {

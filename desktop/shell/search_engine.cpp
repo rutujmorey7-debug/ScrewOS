@@ -116,6 +116,24 @@ QList<SearchResult> searchRecent(const QString& query, const QString& xbelPath, 
   return out;
 }
 
+QList<SearchResult> listRecent(const QString& xbelPath, int limit) {
+  QList<SearchResult> out;
+  QFile f(xbelPath);
+  if (!f.open(QIODevice::ReadOnly)) return out;
+  const QString xml = QString::fromUtf8(f.read(2 * 1024 * 1024));
+  static const QRegularExpression re("<bookmark\\s+href=\"([^\"]+)\"");
+  QStringList paths;
+  for (auto it = re.globalMatch(xml); it.hasNext();) {
+    const QUrl url(it.next().captured(1).replace("&amp;", "&"));
+    if (url.isLocalFile() && !paths.contains(url.toLocalFile())) paths << url.toLocalFile();
+  }
+  for (auto it = paths.crbegin(); it != paths.crend() && out.size() < limit; ++it) {
+    const QFileInfo fi(*it);
+    if (fi.exists()) out.push_back({SearchResult::Category::Recent, fi.fileName(), fi.absolutePath(), *it, 1, fi.isDir()});
+  }
+  return out;
+}
+
 }  // namespace search
 
 FileSearch::FileSearch(QObject* parent) : QObject(parent) {

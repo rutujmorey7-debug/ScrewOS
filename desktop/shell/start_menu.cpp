@@ -9,6 +9,7 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QStandardPaths>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPainter>
@@ -127,7 +128,7 @@ StartMenu::StartMenu(ShellContext& context, QWidget* shell) : Flyout(shell, cont
 
   search_ = new QLineEdit(this);
   search_->setObjectName("startSearch");
-  search_->setPlaceholderText("Search apps, settings, files");
+  search_->setPlaceholderText("Search for apps, settings and documents");
   search_->setClearButtonEnabled(true);
   col->addWidget(search_);
   connect(search_, &QLineEdit::textChanged, this, [this](const QString& t) { search(t); });
@@ -169,6 +170,15 @@ StartMenu::StartMenu(ShellContext& context, QWidget* shell) : Flyout(shell, cont
   pinnedGrid_->setContentsMargins(0, 0, 0, 0);
   pinnedGrid_->setSpacing(4);
   hv->addWidget(pinnedHost_);
+  recHeader_ = new QLabel("Recommended", home);
+  recHeader_->setFont(style::uiFont(10, true));
+  recHeader_->setObjectName("recommendedTitle");
+  hv->addWidget(recHeader_);
+  recHost_ = new QWidget(home);
+  recHost_->setObjectName("recommendedHost");
+  new QGridLayout(recHost_);
+  recHost_->layout()->setContentsMargins(0, 0, 0, 0);
+  hv->addWidget(recHost_);
   hv->addStretch(1);
   pages_->addWidget(home);
   connect(allBtn, &QPushButton::clicked, this, [this] { showAllApps(); });
@@ -201,11 +211,15 @@ StartMenu::StartMenu(ShellContext& context, QWidget* shell) : Flyout(shell, cont
   pl->setContentsMargins(0, 0, 0, 0);
   pl->setSpacing(6);
   struct P { const char* label; const char* action; const char* name; };
-  for (const P& p : {P{"Exit desktop", "exit", "powerExit"}, P{"Restart", "restart", "powerRestart"}, P{"Shut down", "shutdown", "powerShutdown"}}) {
+  const bool haveLocker = !QStandardPaths::findExecutable("swaylock").isEmpty() || !QStandardPaths::findExecutable("gtklock").isEmpty() || !QStandardPaths::findExecutable("waylock").isEmpty();
+  for (const P& p : {P{"Log out", "logout", "powerLogOut"}, P{"Suspend", "suspend", "powerSuspend"}, P{"Lock", "lock", "powerLock"}, P{"Restart", "restart", "powerRestart"}, P{"Shut down", "shutdown", "powerShutdown"}}) {
     auto* b = new QPushButton(p.label, powerPanel_);
     b->setObjectName(p.name);
-    b->setStyleSheet("QPushButton{background:#1B2A4A;text-align:center;}QPushButton:hover{background:#243150;}");
     const QString action = p.action;
+    if (action == "lock" && !haveLocker) {
+      b->setEnabled(false);
+      b->setToolTip("No screen locker (swaylock, gtklock or waylock) is installed.");
+    }
     connect(b, &QPushButton::clicked, this, [this, action] {
       close();
       emit powerRequested(action);
@@ -214,10 +228,11 @@ StartMenu::StartMenu(ShellContext& context, QWidget* shell) : Flyout(shell, cont
   }
   powerPanel_->hide();
   col->addWidget(powerPanel_);
+  restyle();
 
   auto* line = new QFrame(this);
   line->setFixedHeight(1);
-  line->setStyleSheet("background:#334163;");
+  line->setObjectName("startLine");
   col->addWidget(line);
   auto* foot = new QHBoxLayout();
   foot->setSpacing(10);
@@ -470,6 +485,36 @@ void StartMenu::pinToTaskbar(const QString& appId, bool pin) {
 void StartMenu::togglePower() { powerPanel_->setVisible(!powerPanel_->isVisible()); }
 bool StartMenu::powerPanelVisible() const { return !powerPanel_->isHidden(); }
 
+/// Recommended: recently used apps (recorded by the shell whenever an app opens) and recently used files (recently-used.xbel).
+/// Hidden entirely when the user turns it off (start.recommended = 0) or when there is nothing to show.
+void StartMenu::rebuildRecommended() {
+  auto* grid = qobject_cast<QGridLayout*>(recHost_->layout());
+  clearLayout(grid);
+  struct Item { QString label, sub, appId, path; bool isDir; };
+  QList<Item> items;
+  if (ctx_.themes().config().getString("start.recommended") != "0") {
+    for (const QString& id : QString::fromStdString(ctx_.themes().config().getString("start.recent_apps")).split(',', Qt::SkipEmptyParts)) {
+      const Entry* e = entryFor(id);
+      if (e != nullptr && items.size() < 3) items.push_back({e->name, "Recently used app", id, {}, false});
+    }
+    for (const SearchResult& r : search::listRecent(QDir::homePath() + "/.local/share/recently-used.xbel", 6 - static_cast<int>(items.size())))
+      items.push_back({r.title, "Recent file", {}, r.id, r.isDir});
+  }
+  recHeader_->setVisible(!items.isEmpty());
+  recHost_->setVisible(!items.isEmpty());
+  int i = 0;
+  for (const Item& it : items) {
+    auto* b = new QPushButton(it.label + "\n" + it.sub, recHost_);
+    b->setObjectName("recommendedItem");
+    b->setStyleSheet(style::themed("QPushButton{text-align:left;padding:6px 10px;background:transparent;}QPushButton:hover{background:#243150;}"));
+    b->setToolTip(it.path.isEmpty() ? it.label : it.path);
+    if (!it.appId.isEmpty()) connect(b, &QPushButton::clicked, this, [this, id = it.appId] { launch(id); });
+    else connect(b, &QPushButton::clicked, this, [this, p = it.path, d = it.isDir] { close(); emit pathRequested(p, d); });
+    grid->addWidget(b, i / 2, i % 2);
+    ++i;
+  }
+}
+
 void StartMenu::launch(const QString& appId) {
   close();
   emit appRequested(appId);
@@ -506,15 +551,24 @@ QStringList StartMenu::resultIds() const {
   return out;
 }
 
-void StartMenu::openMenu(const QRect& startRect) {
+/// Colours that depend on the light/dark chrome; called when the menu is built and every time it opens.
+void StartMenu::restyle() {
+  setStyleSheet(style::flyoutStyleSheet());
+  powerPanel_->setStyleSheet(style::themed("QPushButton{background:#1B2A4A;text-align:center;}QPushButton:hover{background:#243150;}"));
+  if (auto* l = findChild<QFrame*>("startLine")) l->setStyleSheet(style::themed("background:#334163;"));
+}
+
+void StartMenu::openMenu(const QRect& startRect, bool below, int barThickness) {
+  restyle();  // pick up a light/dark change
   loadEntries();
   rebuildPinned();
+  rebuildRecommended();
   rebuildAll();
   showHome();
   results_.clear();
   powerPanel_->hide();
-  setFixedHeight(qMax(320, qMin(620, parentWidget()->height() - style::kBarHeight - 24)));
-  openAbove(startRect, false);
+  setFixedHeight(qMax(320, qMin(620, parentWidget()->height() - barThickness - 24)));
+  openNear(startRect, 2, below);  // centred, like the Windows 11 Start menu
   search_->setFocus();
 }
 

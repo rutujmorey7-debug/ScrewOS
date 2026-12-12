@@ -31,6 +31,7 @@ class ClipboardHistory;
 class Taskbar : public QWidget {
   Q_OBJECT
  public:
+  enum class Position { Bottom, Top };
   explicit Taskbar(ShellContext& context, QWidget* parent = nullptr);
   ~Taskbar() override;
 
@@ -64,9 +65,24 @@ class Taskbar : public QWidget {
   void setLocked(bool locked);   ///< Locked: no pin changes from the taskbar.
   bool locked() const noexcept { return locked_; }
   QRect notifyAnchor() const;    ///< Bell button rectangle in taskbar coordinates.
+  Position position() const noexcept { return position_; }
+  bool atTop() const noexcept { return position_ == Position::Top; }
+  int thickness() const noexcept { return thickness_; }  ///< Bar height in pixels (taskbar.height).
+  bool autoHide() const;                                  ///< taskbar.autohide
+  /// Re-reads every taskbar.* setting (height, icon size, position, alignment, search style, transparency, item visibility).
+  void applyMetrics();
+  QAbstractButton* taskViewButton() const noexcept;
+  QAbstractButton* showDesktopButton() const noexcept;
+  QAbstractButton* searchButton() const noexcept;
+  bool searchIsBox() const;
+  QAbstractButton* keyboardButton() const noexcept;
+  QAbstractButton* bluetoothButton() const noexcept;
+  QString keyboardText() const;
 
  signals:
   void startClicked();
+  void taskViewClicked();
+  void showDesktopClicked();
   void searchClicked();
   void taskClicked(desktop::WindowId id);      ///< Toggle/focus a window (single-window apps, or the next window of a group).
   void launchRequested(const QString& appId);  ///< A pinned app that is not running was clicked.
@@ -105,6 +121,14 @@ class Taskbar : public QWidget {
   TrayButton* notify_;
   TrayButton* clip_;
   AppButton* search_;
+  AppButton* taskview_;
+  AppButton* desk_;
+  TrayButton* kbd_;
+  TrayButton* bt_;
+  Position position_ = Position::Bottom;
+  int thickness_ = 46;
+  int itemW_ = 44, itemH_ = 40, tile_ = 26;
+  int cfgInt(const char* key, int def, int lo, int hi) const;
   ClipboardHistory* clipboard_;
   TrayButton* clock_;
   QTimer* timer_;
