@@ -131,14 +131,16 @@ void AppFrame::paintEvent(QPaintEvent*) {
   else glyph = style::glyphFor({}, appName);
   const QRect tile(t.left() + 12, t.top() + (kTitleH - 18) / 2, 18, 18);
   p.setPen(Qt::NoPen);
-  p.setBrush(style::tileColor(QString::fromStdString(w->appId)));
-  p.drawRoundedRect(tile, 5, 5);
-  QFont gf = p.font();
-  gf.setPixelSize(10);
-  gf.setBold(true);
-  p.setFont(gf);
-  p.setPen(Qt::white);
-  p.drawText(tile, Qt::AlignCenter, glyph);
+  if (!style::drawLogo(p, tile, QString::fromStdString(w->appId), devicePixelRatioF())) {
+    p.setBrush(style::tileColor(QString::fromStdString(w->appId)));
+    p.drawRoundedRect(tile, 5, 5);
+    QFont gf = p.font();
+    gf.setPixelSize(10);
+    gf.setBold(true);
+    p.setFont(gf);
+    p.setPen(Qt::white);
+    p.drawText(tile, Qt::AlignCenter, glyph);
+  }
 
   QFont f = p.font();
   f.setBold(false);

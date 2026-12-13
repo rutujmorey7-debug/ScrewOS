@@ -26,6 +26,8 @@
 #include "settings/app_entries.h"
 #include "explorer_window.h"
 
+#include <app_icons.h>
+
 namespace screw::explorer_app {
 namespace ex = screw::explorer;
 
@@ -500,6 +502,11 @@ void ExplorerWindow::addOpenWithMenus(QMenu& menu, const QString& path) {
   QMenu* sub = menu.addMenu("Open with");
   for (const AppEntry& a : apps) {
     QAction* act = sub->addAction(a.name + (a.id == current ? "  (default)" : ""));
+    {
+      QIcon logo = appicons::icon(a.icon);
+      if (logo.isNull()) logo = appicons::icon(QFileInfo(a.id).completeBaseName());
+      if (!logo.isNull()) act->setIcon(logo);
+    }
     connect(act, &QAction::triggered, this, [this, a, path] {
       QStringList argv = execArgv(a.exec);
       const QString prog = argv.takeFirst();

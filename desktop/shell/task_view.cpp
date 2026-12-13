@@ -35,6 +35,7 @@ QStringList storedNames(const ThemeManager& tm) {
 /// A card for one window: picture or app tile, title, close button. Click activates, right-click offers "Move to".
 class WindowCard : public QPushButton {
  public:
+  void setLogo(const QString& k) { logo_ = k; }
   WindowCard(const QString& title, const QString& app, const QString& glyph, const QPixmap& shot, bool minimized, QWidget* parent) : QPushButton(parent), title_(title), shot_(shot), glyph_(glyph), app_(app), minimized_(minimized) {
     setFixedSize(kCardW, kCardH);
     setStyleSheet("QPushButton{min-height:0;min-width:0;padding:0;border:none;background:transparent;}");
@@ -62,11 +63,14 @@ class WindowCard : public QPushButton {
       const QPixmap sc = shot_.scaled(thumb.size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
       p.drawPixmap(thumb.center() - QPoint(sc.width() / 2, sc.height() / 2), sc);
     } else {
-      p.setBrush(style::tileColor(app_));
-      p.drawRoundedRect(QRectF(thumb.center().x() - 24, thumb.center().y() - 24, 48, 48), 12, 12);
-      p.setPen(Qt::white);
-      p.setFont(style::uiFont(14, true));
-      p.drawText(QRectF(thumb.center().x() - 24, thumb.center().y() - 24, 48, 48), Qt::AlignCenter, style::glyphFor(glyph_, app_));
+      const QRectF lr(thumb.center().x() - 24, thumb.center().y() - 24, 48, 48);
+      if (!style::drawLogo(p, lr, logo_, devicePixelRatioF())) {
+        p.setBrush(style::tileColor(app_));
+        p.drawRoundedRect(lr, 12, 12);
+        p.setPen(Qt::white);
+        p.setFont(style::uiFont(14, true));
+        p.drawText(lr, Qt::AlignCenter, style::glyphFor(glyph_, app_));
+      }
     }
     p.setPen(style::text());
     p.setFont(style::uiFont(9));
@@ -78,7 +82,7 @@ class WindowCard : public QPushButton {
  private:
   QString title_;
   QPixmap shot_;
-  QString glyph_, app_;
+  QString glyph_, app_, logo_;
   bool minimized_;
 };
 
@@ -249,6 +253,7 @@ void TaskView::refresh() {
     const QString app = d != nullptr ? d->name : QString::fromStdString(w->appId).section('.', -1);
     const bool min = w->state == desktop::WindowState::Minimized;
     auto* c = new WindowCard(QString::fromStdString(w->title), app, d != nullptr ? d->glyph : QString(), thumbnail && !min ? thumbnail(id) : QPixmap(), min, gridHost_);
+    c->setLogo(QString::fromStdString(w->appId));
     c->setObjectName("windowCard");
     c->setProperty("title", QString::fromStdString(w->title));
     connect(c, &QPushButton::clicked, this, [this, id] {

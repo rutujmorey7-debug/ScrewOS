@@ -71,7 +71,7 @@ class InstalledAppsPage : public RebuildPage {
 
     addLabel("SCREW OS apps");
     for (const auto& a : ctx_.registry().all())
-      addRow(a.name, "Part of SCREW OS. It cannot be uninstalled.", nullptr);
+      addRow(a.name, "Part of SCREW OS. It cannot be uninstalled.", nullptr)->setLogo(a.id);
 
     QList<AppEntry> shown;
     for (const AppEntry& a : apps_) {
@@ -93,6 +93,7 @@ class InstalledAppsPage : public RebuildPage {
     b->setEnabled(!busy());
     connect(b, &QPushButton::clicked, this, [this, a] { startUninstall(a); });
     auto* card = addRow(a.name, a.comment.isEmpty() ? a.exec : a.comment, b);
+    card->setLogo(a.icon.isEmpty() ? QFileInfo(a.id).completeBaseName() : a.icon);
     auto* info = new DeviceInformationCard("Details", card);
     info->addRow("Command", a.exec);
     info->addRow("Launcher file", a.path);

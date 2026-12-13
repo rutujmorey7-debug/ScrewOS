@@ -3,6 +3,6 @@ Type=Application
 Name=Windows Compatibility Center
 Comment=Wine status, prefixes, installed Windows programs, history and logs
 Exec=screw-wincompat
-Icon=wine
+Icon=screw-wincompat
 Terminal=false
 Categories=System;Emulator;

@@ -101,7 +101,8 @@ class AppButton : public QAbstractButton {
     spinAnim_.start();
   }
   QString placeholder;
-  void setApp(const QString& glyph, const QString& name) {
+  void setApp(const QString& glyph, const QString& name, const QString& logoKey = {}) {
+    logo_ = logoKey;
     glyph_ = style::glyphFor(glyph, name);
     color_ = style::tileColor(name);
     update();
@@ -189,11 +190,13 @@ class AppButton : public QAbstractButton {
       return;
     }
     const QRectF tile(c.x() - tile_ / 2.0, c.y() - tile_ / 2.0, tile_, tile_);
-    p.setBrush(color_);
-    p.drawRoundedRect(tile, tile_ * 0.27, tile_ * 0.27);
-    p.setPen(Qt::white);
-    p.setFont(style::uiFont(glyph_.size() > 1 ? 8 : 10, true));
-    p.drawText(tile, Qt::AlignCenter, glyph_);
+    if (!style::drawLogo(p, tile, logo_, devicePixelRatioF())) {
+      p.setBrush(color_);
+      p.drawRoundedRect(tile, tile_ * 0.27, tile_ * 0.27);
+      p.setPen(Qt::white);
+      p.setFont(style::uiFont(glyph_.size() > 1 ? 8 : 10, true));
+      p.drawText(tile, Qt::AlignCenter, glyph_);
+    }
     if (windows_ > 0) {
       p.setPen(Qt::NoPen);
       p.setBrush(active_ ? style::accent() : style::muted());
@@ -230,7 +233,7 @@ class AppButton : public QAbstractButton {
   double hover_ = 0.0, rot_ = 0.0;
   int tile_ = 26;
   Kind kind_;
-  QString glyph_;
+  QString glyph_, logo_;
   QColor color_ = style::accent();
   int windows_ = 0;
   bool active_ = false;
@@ -766,7 +769,7 @@ void Taskbar::refresh() {
       if (id == focused && w->state != desktop::WindowState::Minimized) active = true;
     }
     const QString name = appDisplayName(ctx_, it.appId, title);
-    it.button->setApp(d != nullptr ? d->glyph : QString(), name);
+    it.button->setApp(d != nullptr ? d->glyph : QString(), name, it.appId);
     it.button->setState(static_cast<int>(it.windows.size()), active);
     it.button->setToolTip(it.windows.size() > 1 ? QString("%1 (%2 windows)").arg(name).arg(it.windows.size())
                           : it.windows.empty()  ? name

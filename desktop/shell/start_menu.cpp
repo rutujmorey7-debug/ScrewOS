@@ -44,6 +44,7 @@ class EntryButton : public QAbstractButton {
     else setFixedHeight(44);
   }
   QSize sizeHint() const override { return tile_ ? QSize(116, 86) : QSize(200, 44); }
+  void setLogo(const QString& k) { logo_ = k; }
   void setSubtitle(const QString& s) {
     subtitle_ = s;
     if (!tile_ && !s.isEmpty()) setFixedHeight(48);
@@ -62,16 +63,19 @@ class EntryButton : public QAbstractButton {
     else if (underMouse() || selected_) p.setBrush(selected_ ? style::pressed() : style::hover());
     else p.setBrush(Qt::NoBrush);
     p.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), style::kItemRadius, style::kItemRadius);
-    const QRectF t = tile_ ? QRectF(width() / 2.0 - 16, 12, 32, 32) : QRectF(10, (height() - 30) / 2.0, 30, 30);
-    p.setBrush(color_);
-    p.drawRoundedRect(t, 8, 8);
-    p.setPen(Qt::white);
-    p.setFont(style::uiFont(glyph_.size() > 1 ? 9 : 11, true));
-    p.drawText(t, Qt::AlignCenter, glyph_);
+    const QRectF t = tile_ ? QRectF(width() / 2.0 - 19, 9, 38, 38) : QRectF(10, (height() - 30) / 2.0, 30, 30);
+    if (!style::drawLogo(p, t, logo_, devicePixelRatioF())) {
+      p.setBrush(color_);
+      p.drawRoundedRect(t, 8, 8);
+      p.setPen(Qt::white);
+      p.setFont(style::uiFont(glyph_.size() > 1 ? 9 : 11, true));
+      p.drawText(t, Qt::AlignCenter, glyph_);
+    }
+    p.setPen(Qt::NoPen);
     p.setPen(style::text());
     p.setFont(style::uiFont(9));
     if (tile_) {
-      const QRect r(4, 52, width() - 8, 28);
+      const QRect r(4, 54, width() - 8, 28);
       p.drawText(r, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap, p.fontMetrics().elidedText(name_, Qt::ElideRight, r.width() * 2 - 8));
     } else {
       if (subtitle_.isEmpty()) {
@@ -89,7 +93,7 @@ class EntryButton : public QAbstractButton {
 
  private:
   bool tile_;
-  QString name_, glyph_, subtitle_;
+  QString name_, glyph_, subtitle_, logo_;
   QColor color_;
   bool selected_ = false;
 };
@@ -294,6 +298,7 @@ void StartMenu::rebuildPinned() {
     const Entry* e = entryFor(id);
     if (e == nullptr) continue;
     auto* b = new EntryButton(e->glyph, e->name, true, pinnedHost_);
+    b->setLogo(id);
     b->setObjectName("pin:" + id);
     connect(b, &QAbstractButton::clicked, this, [this, id] { launch(id); });
     connect(b, &QWidget::customContextMenuRequested, this, [this, id, b](const QPoint& p) { entryContextMenu(id, b->mapToGlobal(p)); });
@@ -321,6 +326,7 @@ void StartMenu::rebuildAll() {
       allCol_->addWidget(h);
     }
     auto* b = new EntryButton(e.glyph, e.name, false, allHost_);
+    b->setLogo(e.id);
     b->setObjectName("app:" + e.id);
     const QString id = e.id;
     connect(b, &QAbstractButton::clicked, this, [this, id] { launch(id); });
@@ -387,6 +393,10 @@ void StartMenu::renderResults() {
     if (glyph.isEmpty()) glyph = r.category == SearchResult::Category::Command ? ">" : r.isDir ? "D" : r.category == SearchResult::Category::Setting ? "S" : "F";
     auto* b = new EntryButton(glyph, r.title, false, resultsHost_);
     b->setSubtitle(r.subtitle);
+    b->setLogo(r.category == SearchResult::Category::App ? r.id
+               : r.category == SearchResult::Category::Setting ? QString("settings")
+               : r.category == SearchResult::Category::Command ? QString("terminal")
+               : appicons::categoryLogo(r.isDir ? "folder" : "file"));
     b->setObjectName("result:" + r.id);
     b->setSelectedRow(static_cast<int>(i) == selected_);
     const size_t idx = i;
@@ -508,6 +518,13 @@ void StartMenu::rebuildRecommended() {
     b->setObjectName("recommendedItem");
     b->setStyleSheet(style::themed("QPushButton{text-align:left;padding:6px 10px;background:transparent;}QPushButton:hover{background:#243150;}"));
     b->setToolTip(it.path.isEmpty() ? it.label : it.path);
+    {
+      const QIcon logo = appicons::icon(!it.appId.isEmpty() ? it.appId : appicons::categoryLogo(it.isDir ? "folder" : "file"));
+      if (!logo.isNull()) {
+        b->setIcon(logo);
+        b->setIconSize(QSize(28, 28));
+      }
+    }
     if (!it.appId.isEmpty()) connect(b, &QPushButton::clicked, this, [this, id = it.appId] { launch(id); });
     else connect(b, &QPushButton::clicked, this, [this, p = it.path, d = it.isDir] { close(); emit pathRequested(p, d); });
     grid->addWidget(b, i / 2, i % 2);

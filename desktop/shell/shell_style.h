@@ -1,6 +1,9 @@
 #pragma once
 
 #include <QColor>
+#include <QPainter>
+#include <QPixmap>
+#include <app_icons.h>
 #include <QFont>
 #include <QRegularExpression>
 #include <QString>
@@ -65,6 +68,19 @@ inline QColor tileColor(const QString& key) {
   uint h = 2166136261u;
   for (const QChar ch : key) h = (h ^ ch.unicode()) * 16777619u;
   return c[h % (sizeof(c) / sizeof(c[0]))];
+}
+
+/// Draws the bundled SCREW OS logo for an app id / icon name into `r`. Returns false when no logo ships for it, so the
+/// caller can draw its letter-tile fallback (only third-party apps without artwork reach that).
+inline bool drawLogo(QPainter& p, const QRectF& r, const QString& key, qreal dpr) {
+  if (key.isEmpty()) return false;
+  const QPixmap px = appicons::pixmap(key, qRound(r.width()), dpr);
+  if (px.isNull()) return false;
+  p.save();
+  p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+  p.drawPixmap(r.topLeft(), px);
+  p.restore();
+  return true;
 }
 
 inline QString glyphFor(const QString& glyph, const QString& name) {

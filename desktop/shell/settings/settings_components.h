@@ -73,6 +73,8 @@ class SettingsCard : public QFrame {
   explicit SettingsCard(const QString& title, const QString& description = {}, QWidget* control = nullptr, QWidget* parent = nullptr);
   void setControl(QWidget* control);
   void setDescription(const QString& text);
+  /// Shows the bundled SCREW OS logo (or a desktop-entry Icon= name) left of the title; no-op when no logo ships for the key.
+  void setLogo(const QString& key, int px = 32);
   QString title() const { return title_->text(); }
   /// Adds a widget to the collapsible area and shows the expand arrow.
   void addAdvanced(QWidget* w);

@@ -111,11 +111,13 @@ void AppSwitcher::paintEvent(QPaintEvent*) {
     const AppDescriptor* d = ctx_.registry().find(app);
     const QRect tile(r.center().x() - 24, r.top() + 14, 48, 48);
     p.setPen(Qt::NoPen);
-    p.setBrush(style::tileColor(d ? d->name : app));
-    p.drawRoundedRect(tile, 12, 12);
-    p.setPen(Qt::white);
-    p.setFont(style::uiFont(14, true));
-    p.drawText(tile, Qt::AlignCenter, style::glyphFor(d ? d->glyph : QString(), d ? d->name : app));
+    if (!style::drawLogo(p, tile, app, devicePixelRatioF())) {
+      p.setBrush(style::tileColor(d ? d->name : app));
+      p.drawRoundedRect(tile, 12, 12);
+      p.setPen(Qt::white);
+      p.setFont(style::uiFont(14, true));
+      p.drawText(tile, Qt::AlignCenter, style::glyphFor(d ? d->glyph : QString(), d ? d->name : app));
+    }
     p.setPen(style::text());
     p.setFont(style::uiFont(9));
     const QString title = QString::fromStdString(w->title);

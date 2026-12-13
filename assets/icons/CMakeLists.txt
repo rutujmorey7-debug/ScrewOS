@@ -1,0 +1,10 @@
+# Bundled SCREW OS application logos (PNG 16..256, embedded as a Qt resource) + lookup helpers.
+find_package(Qt6 6.2 QUIET COMPONENTS Gui)
+if (Qt6_FOUND)
+  qt_add_resources(SCREW_APPICON_RES appicons.qrc)
+  add_library(screw_appicons STATIC app_icons.cpp ${SCREW_APPICON_RES})
+  add_library(screw::appicons ALIAS screw_appicons)
+  target_include_directories(screw_appicons PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(screw_appicons PUBLIC Qt6::Gui)
+  set_target_properties(screw_appicons PROPERTIES POSITION_INDEPENDENT_CODE ON)
+endif()

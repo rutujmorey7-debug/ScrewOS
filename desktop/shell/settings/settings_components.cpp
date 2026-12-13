@@ -1,5 +1,7 @@
 #include "settings_components.h"
 
+#include <app_icons.h>
+
 #include <QHBoxLayout>
 #include <QStyle>
 #include <QInputDialog>
@@ -128,6 +130,17 @@ SettingsCard::SettingsCard(const QString& title, const QString& description, QWi
   top_->addLayout(text, 1);
   outer->addLayout(top_);
   if (control != nullptr) setControl(control);
+}
+
+void SettingsCard::setLogo(const QString& key, int px) {
+  const QPixmap pm = appicons::pixmap(key, px, devicePixelRatioF());
+  if (pm.isNull()) return;
+  auto* l = new QLabel(this);
+  l->setPixmap(pm);
+  l->setFixedSize(px, px);
+  l->setObjectName("appLogo");
+  l->setStyleSheet("background: transparent;");
+  top_->insertWidget(0, l, 0, Qt::AlignVCenter);
 }
 
 void SettingsCard::setControl(QWidget* control) {

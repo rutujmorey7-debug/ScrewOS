@@ -6,7 +6,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
+#include <QFile>
 #include <QFileIconProvider>
+#include <app_icons.h>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QListWidget>
@@ -82,7 +84,23 @@ void DesktopView::reloadIcons() {
   if (!watcher_->directories().contains(folder_)) watcher_->addPath(folder_);
   QFileIconProvider provider;
   for (const QFileInfo& fi : dir.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot, QDir::DirsFirst | QDir::Name)) {
-    auto* item = new QListWidgetItem(provider.icon(fi), fi.fileName());
+    QIcon ic = provider.icon(fi);
+    if (fi.suffix() == "desktop") {  // launchers show the application's bundled logo (Icon= key, else the file name)
+      QString key;
+      QFile f(fi.absoluteFilePath());
+      if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        for (const QByteArray& line : f.read(64 * 1024).split('\n'))
+          if (line.startsWith("Icon=")) key = QString::fromUtf8(line.mid(5)).trimmed();
+      }
+      for (const QString& k : {key, fi.completeBaseName()}) {
+        const QIcon logo = appicons::icon(k);
+        if (!logo.isNull()) {
+          ic = logo;
+          break;
+        }
+      }
+    }
+    auto* item = new QListWidgetItem(ic, fi.fileName());
     item->setData(Qt::UserRole, fi.absoluteFilePath());
     item->setToolTip(fi.absoluteFilePath());
     icons_->addItem(item);
