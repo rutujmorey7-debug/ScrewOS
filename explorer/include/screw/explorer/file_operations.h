@@ -68,6 +68,9 @@ OperationResult renameItem(const std::string& path, const std::string& newName);
 /// Creates one directory named `name` inside `parent`. Fails if it exists.
 OperationResult makeDirectory(const std::string& parent, const std::string& name);
 
+/// Creates one empty regular file named `name` inside `parent` (mode 0666 & ~umask, O_EXCL). Fails if the name exists.
+OperationResult makeFile(const std::string& parent, const std::string& name);
+
 /// Moves items to the freedesktop.org trash (files/ + info/*.trashinfo), so they can be restored.
 /// Only items on the trash's own filesystem can be trashed; others are reported as errors and
 /// are NOT deleted. Same protection rules as moveItems.

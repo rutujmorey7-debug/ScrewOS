@@ -2,6 +2,7 @@
 #include <unistd.h>
 
 #include <QDir>
+#include <QFileInfo>
 #include <QFile>
 #include <QFontDatabase>
 #include <QHBoxLayout>
@@ -15,6 +16,7 @@
 #include <QVBoxLayout>
 
 #include "classic_apps.h"
+#include "shell_context.h"
 
 namespace screw::shell {
 namespace {
@@ -43,7 +45,7 @@ QString stripEscapes(const QString& in) {
 /// programs (vim, nano, top) do not. The shell runs with this desktop's own privileges.
 class Terminal : public QWidget {
  public:
-  Terminal() {
+  explicit Terminal(const QString& startDir = QString()) : startDir_(startDir) {
     setWindowTitle("Terminal");
     auto* lay = new QVBoxLayout(this);
     lay->setContentsMargins(8, 8, 8, 8);
@@ -138,7 +140,7 @@ class Terminal : public QWidget {
     env.insert("PS1", "\\w\\$ ");
     proc_->setProcessEnvironment(env);
     proc_->setProcessChannelMode(QProcess::MergedChannels);
-    proc_->setWorkingDirectory(QDir::homePath());
+    proc_->setWorkingDirectory(!startDir_.isEmpty() && QFileInfo(startDir_).isDir() ? startDir_ : QDir::homePath());
     connect(proc_, &QProcess::readyRead, this, [this] { append(stripEscapes(QString::fromLocal8Bit(proc_->readAll()))); });
     connect(proc_, &QProcess::finished, this, [this](int code, QProcess::ExitStatus) { append(QString("\n[shell exited with status %1 - press Enter to start a new one]\n").arg(code)); });
     connect(proc_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) { append("\n[cannot start the shell: " + proc_->errorString() + "]\n"); });
@@ -170,13 +172,14 @@ class Terminal : public QWidget {
   QPlainTextEdit* out_;
   QLineEdit* in_;
   QProcess* proc_ = nullptr;
+  QString startDir_;
   QStringList history_;
   int histPos_ = -1;
 };
 
 }  // namespace
 
-QWidget* createTerminal(ShellContext&) { return new Terminal; }
+QWidget* createTerminal(ShellContext& ctx) { return new Terminal(ctx.pendingArgument.startsWith('/') ? ctx.pendingArgument : QString()); }
 
 void terminalSubmitForTest(QWidget* t, const QString& line) { static_cast<Terminal*>(t)->submit(line); }
 QString terminalTextForTest(QWidget* t) { return static_cast<Terminal*>(t)->text(); }

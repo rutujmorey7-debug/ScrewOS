@@ -711,6 +711,33 @@ OperationResult makeDirectory(const std::string& parent, const std::string& name
   return result;
 }
 
+OperationResult makeFile(const std::string& parent, const std::string& name) {
+  OperationResult result;
+  const auto dir = normalizePath(parent);
+  if (!dir) {
+    result.errors.push_back("parent must be an absolute path");
+    return result;
+  }
+  if (const auto problem = checkDestination(*dir); !problem.empty()) {
+    result.errors.push_back(problem);
+    return result;
+  }
+  if (!validName(name)) {
+    result.errors.push_back("'" + name + "' is not a valid file name");
+    return result;
+  }
+  const std::string target = *dir + (*dir == "/" ? "" : "/") + name;
+  const int fd = ::open(target.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0666);
+  if (fd < 0) {
+    result.errors.push_back(errno == EEXIST ? "'" + name + "' already exists" : "cannot create '" + target + "': " + errnoText(errno));
+    return result;
+  }
+  ::close(fd);
+  result.itemsDone = 1;
+  result.created.push_back(target);
+  return result;
+}
+
 OperationResult trashItems(const std::vector<std::string>& paths, const OperationOptions& options) {
   OperationResult result;
   Context ctx{options, result, {}};

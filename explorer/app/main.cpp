@@ -34,6 +34,7 @@ int main(int argc, char** argv) {
   }
   screw::explorer_app::ExplorerWindow window(start);
   window.show();
+  if (smoke || !shot.isEmpty()) window.waitForLoad(5000);
   if (smoke || !shot.isEmpty()) {
     QTimer::singleShot(200, [&] {
       if (!shot.isEmpty() && !window.grab().save(shot)) {
@@ -41,15 +42,20 @@ int main(int argc, char** argv) {
         QApplication::exit(2);
         return;
       }
-      std::cout << "explorer smoke: path=" << window.currentPath().toStdString() << " rows=" << window.rowCount()
+      std::cout << "explorer smoke: path=" << window.location().toString().toStdString() << " rows=" << window.rowCount()
                 << " tabs=" << window.tabCount() << "\n";
       if (smokeOpen) {
-        const int row = window.firstFileRow();
-        if (row < 0) {
+        QString file;
+        for (int r = 0; r < window.model()->rowCount(); ++r)
+          if (window.model()->item(r).kind == screw::explorer_app::ItemKind::File) {
+            file = window.model()->item(r).path;
+            break;
+          }
+        if (file.isEmpty()) {
           QApplication::exit(4);
           return;
         }
-        window.activateRow(row);
+        window.activatePath(file);
         QTimer::singleShot(800, [] { QApplication::exit(0); });  // give xdg-open time to start
         return;
       }

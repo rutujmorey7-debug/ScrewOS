@@ -353,6 +353,60 @@ class StartupPage : public RebuildPage {
 
 }  // namespace
 
+
+/// Settings > File Explorer: the same keys the Explorer itself reads ("explorer.*" in the desktop settings file). Open Explorer windows
+/// follow changes immediately through ThemeManager::settingChanged.
+class ExplorerPage : public RebuildPage {
+ public:
+  explicit ExplorerPage(ShellContext& ctx) : RebuildPage("File Explorer", "How the File Explorer starts and what it shows."), ctx_(ctx) { rebuild(); }
+  void refresh() override { rebuild(); }
+
+ private:
+  bool flag(const char* key, bool def) const {
+    const std::string v = ctx_.themes().config().getString(std::string("explorer.") + key);
+    return v.empty() ? def : (v == "1" || v == "true");
+  }
+  void toggle(const QString& title, const QString& text, const char* key, bool def) {
+    auto* t = new SettingsToggle(host_);
+    t->setObjectName(QString("explorer:") + key);
+    t->setCheckedSilently(flag(key, def));
+    const std::string k = std::string("explorer.") + key;
+    connect(t, &QAbstractButton::toggled, this, [this, k](bool on) { ctx_.themes().setSetting(k, on ? "1" : "0"); });
+    addRow(title, text, t);
+  }
+  void choice(const QString& title, const QString& text, const char* key, const QString& def, const QList<QPair<QString, QString>>& options) {
+    auto* box = new SettingsDropdown(host_);
+    box->setObjectName(QString("explorer:") + key);
+    for (const auto& o : options) box->addChoice(o.first, o.second);
+    QString cur = QString::fromStdString(ctx_.themes().config().getString(std::string("explorer.") + key));
+    if (cur.isEmpty()) cur = def;
+    box->setValueSilently(cur);
+    const std::string k = std::string("explorer.") + key;
+    connect(box, &QComboBox::activated, this, [this, box, k](int) { ctx_.themes().setSetting(k, box->value().toStdString()); });
+    addRow(title, text, box);
+  }
+  void rebuild() {
+    clearContent();
+    addLabel("When it opens");
+    choice("Open File Explorer to", "The first location of a new window.", "openTo", "home", {{"Home", "home"}, {"This PC", "thispc"}});
+    addLabel("Files and folders");
+    toggle("Show hidden items", "Show files and folders whose names start with a dot.", "showHidden", false);
+    toggle("Show file name extensions", "Show \".txt\", \".png\" and so on after file names.", "showExtensions", true);
+    toggle("Show picture thumbnails", "Draw small previews of pictures instead of a generic icon (uses a little CPU while scrolling).", "thumbnails", true);
+    choice("Default view", "How folders look in a new window.", "viewMode", "0", {{"Details", "0"}, {"List", "1"}, {"Tiles", "2"}, {"Icons", "3"}});
+    toggle("Preview pane", "Keep the preview and details pane open by default.", "preview", false);
+    addLabel("Safety and motion");
+    toggle("Ask before moving to the Recycle Bin", "Permanent deletes always ask, this only adds a question for the Recycle Bin.", "confirmDelete", false);
+    toggle("Animations", "Fades for folders, tabs, hover and selection. The desktop's Motion setting can still turn all motion off.", "animations", true);
+    addLabel("Recent files");
+    auto* clear = new QPushButton("Clear recent files", host_);
+    clear->setObjectName("explorer:clearRecent");
+    connect(clear, &QPushButton::clicked, this, [this] { ctx_.themes().setSetting("explorer.recent", ""); });
+    addRow("Recent files list", "Forget the files you opened from the Explorer. Other programs' own history is not touched.", clear);
+  }
+  ShellContext& ctx_;
+};
+
 SettingsPage* createInstalledAppsPage(ShellContext& c, const QStringList& dirs, const QString& userDir, const QString& dpkg, const QString& apt, const QString& pkexec) {
   return new InstalledAppsPage(c, dirs, userDir, {dpkg, apt, pkexec});
 }
@@ -362,6 +416,10 @@ SettingsPage* createStartupPage(ShellContext& c, const QStringList& dirs, const 
 }
 
 void registerAppsPages(Catalog& c) {
+  c.add({"apps.explorer", "Apps", "File Explorer", "Start location, hidden files, extensions, thumbnails and view defaults", {"files", "folders", "hidden files", "extensions", "thumbnails", "recycle bin", "preview pane", "explorer"},
+         {{"Open File Explorer to", {"start", "home", "this pc"}}, {"Show hidden items", {"dotfiles"}}, {"Show file name extensions", {"suffix"}}, {"Show picture thumbnails", {"images"}},
+          {"Default view", {"details", "list", "tiles", "icons"}}, {"Preview pane", {"details pane"}}, {"Ask before moving to the Recycle Bin", {"confirm delete"}}, {"Animations", {"motion"}}, {"Recent files list", {"clear history"}}},
+         [](ShellContext& ctx) -> SettingsPage* { return new ExplorerPage(ctx); }});
   c.add({"apps.installed", "Apps", "Installed apps", "Applications on this device and uninstalling them", {"programs", "software", "uninstall", "remove", "packages", "apt"},
          {{"Installed applications", {"programs", "uninstall"}}, {"Search apps", {"find app"}}},
          [](ShellContext& ctx) -> SettingsPage* { return new InstalledAppsPage(ctx, {}, {}, {}); }});

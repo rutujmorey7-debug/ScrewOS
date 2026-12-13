@@ -7,6 +7,7 @@
 #include <signal.h>
 #include <unistd.h>
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
@@ -30,6 +31,8 @@
 
 #include "main_window.h"
 #include "explorer_window.h"
+#include "view_helpers.h"
+#include "ui/fluent.h"
 #include "screw/core/permissions.h"
 #include "screw/core/process_monitor.h"
 #include "screw/core/system_info.h"
@@ -503,9 +506,35 @@ void registerBuiltinApps(ShellContext& ctx) {
     a.defaultSize = {980, 620};
     a.minimumSize = {560, 360};
     a.create = [](ShellContext& c) -> QWidget* {
-      const QString start = c.pendingArgument.isEmpty() ? QDir::homePath() : c.pendingArgument;
+      // Explorer preferences live in the desktop's settings file; the Settings > File Explorer page edits the same keys.
+      static bool wired = false;
+      if (!wired) {
+        wired = true;
+        ThemeManager* tm = &c.themes();
+        explorer_app::Prefs::instance().useBackend([tm](const QString& k) { return QString::fromStdString(tm->config().getString(k.toStdString())); },
+                                                   [tm](const QString& k, const QString& v) { tm->setSetting(k.toStdString(), v.toStdString()); });
+        QObject::connect(tm, &ThemeManager::settingChanged, qApp, [](const QString& key) {
+          if (key.startsWith("explorer.")) explorer_app::Prefs::instance().notifyChanged(key.mid(9));
+        });
+      }
+      const QString start = c.pendingArgument.isEmpty() ? QString() : c.pendingArgument;
       auto* w = new explorer_app::ExplorerWindow(start);
-      w->useHostStyle();
+      w->setProperty("screwOwnStyle", true);  // the Explorer composes its own sheet from the desktop theme
+      auto sync = [w, &c] {
+        const ui::Tokens t = ui::Tokens::forTheme(c.themes().effective());
+        w->setTheme(explorer_app::ExplorerTheme::make(t.dark, t.accent));
+        const auto& m = c.themes().motion();
+        explorer_app::setMotionAllowed(m.enabled && !m.reducedMotion);
+      };
+      sync();
+      QObject::connect(&c.themes(), &ThemeManager::themeChanged, w, sync);
+      QObject::connect(&c.themes(), &ThemeManager::motionChanged, w, sync);
+      explorer_app::ExplorerHost host;
+      ShellContext* shellCtx = &c;
+      host.openNewWindow = [shellCtx](const explorer_app::Location& l) { emit shellCtx->openRequested("org.screwos.explorer", l.toString()); };
+      host.openTerminal = [shellCtx](const QString& path) { emit shellCtx->openRequested("org.screwos.terminal", path); };
+      host.openSettings = [shellCtx] { emit shellCtx->openRequested("org.screwos.settings", "apps.explorer"); };
+      w->setHost(host);
       w->setWindowFlags(Qt::Widget);
       return w;
     };
