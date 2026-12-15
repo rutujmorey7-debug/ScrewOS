@@ -150,7 +150,7 @@ SCREW_TEST(store_end_to_end) {
   CHECK(e.publish("com.fix.base", "1.0.0") == false);  // duplicate version is refused by the store: versions are immutable
 
   // Catalogue is real: the unpublished entries cannot be installed.
-  const Job* na = e.run("org.screwos.mediaplayer");
+  const Job* na = e.run("org.screwos.photos");
   CHECK(na->state == JobState::Failed);
   CHECK(na->error.contains("Not built yet"));
 

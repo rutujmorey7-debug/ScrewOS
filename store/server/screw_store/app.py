@@ -29,7 +29,7 @@ DEFAULT_APPS = [
     ("org.screwos.ai", "SCREW AI", "AI Applications", "system", "AI assistant. Part of SCREW OS.", 0),
     ("org.screwos.calculator", "SCREW Calculator", "Utilities", "system", "Calculator. Part of SCREW OS.", 0),
     ("org.screwos.taskmanager", "SCREW System Monitor", "System Tools", "system", "Task Manager and system monitor. Part of SCREW OS.", 0),
-    ("org.screwos.mediaplayer", "SCREW Media Player", "Multimedia", "unavailable", "Not built yet: no package exists.", 0),
+    ("org.screwos.mediaplayer", "SCREW Media Player", "Multimedia", "system", "Music and video player. Part of SCREW OS.", 0),
     ("org.screwos.photos", "SCREW Photos", "Multimedia", "unavailable", "Not built yet: no package exists.", 0),
 ]
 
@@ -124,6 +124,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         cid = db.one("SELECT id FROM categories WHERE name=?", (cat,))["id"]
         db.run("INSERT OR IGNORE INTO applications(app_id,name,summary,category_id,availability,availability_note,featured) VALUES(?,?,?,?,?,?,1)",
                (app_id, name, note[:160], cid, av, note))
+    # Media Player shipped with the OS after the first catalogue seed: upgrade the old placeholder row.
+    db.run("UPDATE applications SET availability='system', summary=?, availability_note=? WHERE app_id='org.screwos.mediaplayer' AND availability='unavailable'",
+           ("Music and video player. Part of SCREW OS.", "Music and video player. Part of SCREW OS."))
     db.run("INSERT OR IGNORE INTO settings(key,value) VALUES('registration_open','1')")
     db.run("INSERT OR IGNORE INTO settings(key,value) VALUES('require_review','1')")
 

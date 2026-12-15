@@ -125,7 +125,7 @@ SCREW_TEST(store_window_against_real_backend) {
   CHECK(gridRows(w.page("games")) == 0);
 
   // Details of an unavailable system entry has no enabled Install button
-  ctx.openApp("org.screwos.mediaplayer");
+  ctx.openApp("org.screwos.photos");
   pumpUntil([&] { return false; }, 1500);
   bool installEnabled = false;
   for (auto* b : w.page("details")->findChildren<QPushButton*>())

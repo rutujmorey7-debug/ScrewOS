@@ -48,6 +48,16 @@ libqt6network6
 libqt6waylandclient6
 qt6-wayland
 libqt6svg6
+libqt6multimedia6
+libqt6multimediawidgets6
+libtag1v5
+gstreamer1.0-plugins-base
+gstreamer1.0-plugins-good
+gstreamer1.0-plugins-bad
+gstreamer1.0-plugins-ugly
+gstreamer1.0-libav
+gstreamer1.0-pipewire
+pipewire-pulse
 fonts-dejavu-core
 libxkbcommon0
 xkb-data

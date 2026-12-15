@@ -25,7 +25,8 @@ def test_migrations_and_seed(env):
     assert len(cats) == 11 and cats[0]["slug"] == "productivity"
     items = env.client.get(f"{API}/apps", params={"limit": 100}).json()["items"]
     by = {i["app_id"]: i for i in items}
-    assert by["org.screwos.mediaplayer"]["availability"] == "unavailable" and not by["org.screwos.mediaplayer"]["installable"]
+    assert by["org.screwos.photos"]["availability"] == "unavailable" and not by["org.screwos.photos"]["installable"]
+    assert by["org.screwos.mediaplayer"]["availability"] == "system" and not by["org.screwos.mediaplayer"]["installable"]
     assert by["org.screwos.settings"]["availability"] == "system" and by["org.screwos.settings"]["version"] is None
     # no invented packages
     assert env.client.get(f"{API}/apps/org.screwos.photos/versions").json() == []
@@ -155,7 +156,7 @@ def test_ratings_reviews_search_sort(env):
     assert env.client.post(f"{API}/apps/com.test.notes/reviews", headers=u, json={"body": "works well"}).status_code == 201
     rv = env.client.get(f"{API}/apps/com.test.notes/reviews").json()
     assert rv["items"][0]["body"] == "works well" and rv["items"][0]["stars"] == 2
-    assert env.client.post(f"{API}/apps/org.screwos.mediaplayer/reviews", headers=u, json={"body": "nope"}).status_code == 409
+    assert env.client.post(f"{API}/apps/org.screwos.photos/reviews", headers=u, json={"body": "nope"}).status_code == 409
     env.client.post(f"{API}/admin/reviews/{rv['items'][0]['id']}/hide", headers=adm)
     assert env.client.get(f"{API}/apps/com.test.notes/reviews").json()["items"] == []
     assert env.client.get(f"{API}/apps", params={"q": "test"}).json()["total"] == 1

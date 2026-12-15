@@ -23,7 +23,7 @@ sh_chroot() {
 }
 PKGS="$(grep -hv '^#' "$ROOT/config/packages-iso.list" | tr '\n' ' ')"
 
-has tools && { log tools; DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin grub-common mtools dosfstools cmake ninja-build g++ pkg-config qt6-base-dev qt6-wayland-dev libqt6svg6-dev libpolkit-gobject-1-dev libsystemd-dev; }
+has tools && { log tools; DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends debootstrap squashfs-tools xorriso grub-pc-bin grub-efi-amd64-bin grub-common mtools dosfstools cmake ninja-build g++ pkg-config qt6-base-dev qt6-wayland-dev libqt6svg6-dev libpolkit-gobject-1-dev libsystemd-dev qt6-multimedia-dev libtag1-dev; }
 has bootstrap && { log bootstrap; rm -rf "$R"; mkdir -p "$WORK"; debootstrap --variant=minbase --arch=amd64 --include=systemd-sysv,dbus,ca-certificates "$SUITE" "$R" "$MIRROR"; }
 has packages && { log packages
   printf 'Types: deb\nURIs: %s\nSuites: %s %s-updates %s-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' "$MIRROR" "$SUITE" "$SUITE" "$SUITE" > "$R/etc/apt/sources.list.d/ubuntu.sources"

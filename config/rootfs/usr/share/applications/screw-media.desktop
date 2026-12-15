@@ -1,0 +1,23 @@
+[Desktop Entry]
+Type=Application
+Name=SCREW Media Player
+GenericName=Music and Video Player
+Comment=Play music and videos
+Exec=screw-media %U
+Icon=screw-mediaplayer
+Terminal=false
+Categories=AudioVideo;Audio;Video;Player;
+MimeType=audio/mpeg;audio/x-wav;audio/wav;audio/flac;audio/x-flac;audio/aac;audio/mp4;audio/x-m4a;audio/ogg;audio/x-vorbis+ogg;audio/opus;audio/x-opus+ogg;audio/x-ms-wma;audio/x-aiff;audio/webm;audio/x-matroska;video/mp4;video/x-m4v;video/x-matroska;video/x-msvideo;video/webm;video/quicktime;video/x-ms-wmv;video/x-flv;video/mpeg;video/ogg;video/mp2t;video/3gpp;
+Actions=PlayPause;Next;Previous;
+
+[Desktop Action PlayPause]
+Name=Play / Pause
+Exec=screw-media --play-pause
+
+[Desktop Action Next]
+Name=Next
+Exec=screw-media --next
+
+[Desktop Action Previous]
+Name=Previous
+Exec=screw-media --previous

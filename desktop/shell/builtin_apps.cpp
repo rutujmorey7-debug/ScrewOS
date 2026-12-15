@@ -32,6 +32,9 @@
 #include "main_window.h"
 #include "explorer_window.h"
 #include "store_window.h"
+#ifdef SCREW_HAVE_MEDIA
+#include "media_window.h"
+#endif
 #include "view_helpers.h"
 #include "ui/fluent.h"
 #include "screw/core/permissions.h"
@@ -625,6 +628,29 @@ void registerBuiltinApps(ShellContext& ctx) {
     };
     reg.add(a);
   }
+#ifdef SCREW_HAVE_MEDIA
+  {
+    AppDescriptor a;
+    a.id = "org.screwos.mediaplayer";
+    a.name = "SCREW Media Player";
+    a.glyph = "MP";
+    a.defaultSize = {1100, 700};
+    a.minimumSize = {820, 520};
+    a.singleInstance = true;
+    a.create = [](ShellContext& c) -> QWidget* {
+      auto* w = new media_ui::MediaWindow;
+      w->setProperty("screwOwnStyle", true);
+      auto sync = [w, &c] { w->setSystemDark(ui::Tokens::forTheme(c.themes().effective()).dark); };
+      sync();
+      QObject::connect(&c.themes(), &ThemeManager::themeChanged, w, sync);
+      w->setNotifier([&c](const QString& title, const QString& body) { c.notify(title, body); });
+      w->listenForCommands();  // media keys and "open with" from File Manager reach this window
+      if (!c.pendingArgument.isEmpty()) QTimer::singleShot(0, w, [w, arg = c.pendingArgument] { w->openPaths({arg}); });
+      return w;
+    };
+    reg.add(a);
+  }
+#endif
   {
     AppDescriptor a;
     a.id = "org.screwos.ai";
