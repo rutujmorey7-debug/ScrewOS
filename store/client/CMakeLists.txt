@@ -1,0 +1,12 @@
+# SCREW PLAY STORE client core: store REST client, download manager, signature check, ScrewAppFS installer.
+find_package(OpenSSL REQUIRED)
+find_package(Qt6 6.2 QUIET COMPONENTS Network)
+if (Qt6Network_FOUND)
+  set(CMAKE_AUTOMOC ON)
+  add_library(screw_store_core STATIC signature.cpp installer.cpp store_client.cpp download_manager.cpp)
+  add_library(screw::store_core ALIAS screw_store_core)
+  target_include_directories(screw_store_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(screw_store_core PUBLIC Qt6::Network Qt6::Core screw::appfs screw::packaging screw::core OpenSSL::Crypto)
+  set_target_properties(screw_store_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  screw_target_warnings(screw_store_core)
+endif()

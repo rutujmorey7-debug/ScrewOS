@@ -31,6 +31,7 @@
 
 #include "main_window.h"
 #include "explorer_window.h"
+#include "store_window.h"
 #include "view_helpers.h"
 #include "ui/fluent.h"
 #include "screw/core/permissions.h"
@@ -596,6 +597,32 @@ void registerBuiltinApps(ShellContext& ctx) {
     a.singleInstance = true;
     a.pinnedByDefault = false;
     a.create = [](ShellContext&) -> QWidget* { return makeAbout(); };
+    reg.add(a);
+  }
+  {
+    AppDescriptor a;
+    a.id = "org.screwos.store";
+    a.name = "SCREW PLAY STORE";
+    a.glyph = "PS";
+    a.defaultSize = {1100, 700};
+    a.minimumSize = {760, 480};
+    a.singleInstance = true;
+    a.create = [](ShellContext& c) -> QWidget* {
+      appfs::ScrewAppFS* fs = c.appfs();
+      if (!fs) {
+        auto* l = new QLabel("The application store needs the SCREW application storage, which could not be opened:\n" + c.appfsError());
+        l->setAlignment(Qt::AlignCenter);
+        l->setWordWrap(true);
+        return l;
+      }
+      auto* w = new store_ui::StoreWindow(fs);
+      w->setProperty("screwOwnStyle", true);
+      auto sync = [w, &c] { w->setSystemDark(ui::Tokens::forTheme(c.themes().effective()).dark); };
+      sync();
+      QObject::connect(&c.themes(), &ThemeManager::themeChanged, w, sync);
+      w->setWindowFlags(Qt::Widget);
+      return w;
+    };
     reg.add(a);
   }
   {

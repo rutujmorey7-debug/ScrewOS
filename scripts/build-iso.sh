@@ -2,7 +2,7 @@
 # Build the SCREW OS live/installer ISO.  Run as root on Ubuntu 24.04 (noble) with network access to archive.ubuntu.com.
 #   scripts/build-iso.sh                 # all stages
 #   STAGES="squashfs iso checksum" scripts/build-iso.sh
-# Stages: tools bootstrap packages compile install kryoffice configure prune squashfs iso checksum
+# Stages: tools bootstrap packages compile install kryoffice browser configure prune squashfs iso checksum
 # Output: build/iso/screwos-<date>-amd64.iso + .sha256.  The base is Ubuntu 24.04 because Debian mirrors were not
 # reachable where this was developed; the pipeline is debootstrap-based and takes SUITE/MIRROR from the environment.
 set -euo pipefail
@@ -11,7 +11,7 @@ WORK="${WORK:-$ROOT/build/iso-work}"; OUT="$ROOT/build/iso"
 SUITE="${SUITE:-noble}"; MIRROR="${MIRROR:-http://archive.ubuntu.com/ubuntu}"
 PFROOT="${PFROOT:-/screwos/program-files}"
 R="$WORK/rootfs"; DATE="${SOURCE_DATE_EPOCH:+$(date -u -d @"$SOURCE_DATE_EPOCH" +%Y%m%d)}"; DATE="${DATE:-$(date -u +%Y%m%d)}"
-STAGES="${STAGES:-tools bootstrap packages compile install kryoffice configure prune squashfs iso checksum}"
+STAGES="${STAGES:-tools bootstrap packages compile install kryoffice browser configure prune squashfs iso checksum}"
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
 has() { [[ " $STAGES " == *" $1 "* ]]; }
 log() { echo "==> $*"; }
@@ -38,6 +38,12 @@ has kryoffice && { log kryoffice
     cp "$KRYOFFICE_DEB" "$R/tmp/kryoffice.deb"
     sh_chroot "apt-get install -y -qq /tmp/kryoffice.deb && rm -f /tmp/kryoffice.deb"
   else echo "    KRYOFFICE_DEB not set: this ISO will NOT contain KryOffice (see docs/KRYOFFICE.md)"; fi; }
+has browser && { log browser
+  # Kry Browse (browser/kry-browse) needs Qt WebEngine: build it with browser/build.sh + browser/package.sh and pass KRYBROWSE_DEB.
+  if [ -n "${KRYBROWSE_DEB:-}" ] && [ -f "$KRYBROWSE_DEB" ]; then
+    cp "$KRYBROWSE_DEB" "$R/tmp/kry-browse.deb"
+    sh_chroot "apt-get install -y -qq /tmp/kry-browse.deb && rm -f /tmp/kry-browse.deb"
+  else echo "    KRYBROWSE_DEB not set: this ISO will NOT contain Kry Browse (see docs/SCREW_KRY_BROWSE.md)"; fi; }
 has configure && { log configure
   sh_chroot "
     set -e

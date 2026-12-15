@@ -5,3 +5,10 @@ compile_commands.json
 *.o
 *.a
 kryoffice/work/
+store-data/
+store/server/data/
+*.pem
+*.key
+__pycache__/
+.pytest_cache/
+*.part

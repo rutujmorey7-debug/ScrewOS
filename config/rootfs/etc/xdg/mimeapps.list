@@ -1,5 +1,12 @@
 # System defaults for SCREW OS. A user's ~/.config/mimeapps.list (Settings > Default apps) always takes precedence.
 [Default Applications]
+# Kry Browse is the default web browser (installed by the `browser` ISO stage; ignored by xdg-open while it is not installed).
+text/html=org.kde.falkon.desktop
+application/xhtml+xml=org.kde.falkon.desktop
+x-scheme-handler/http=org.kde.falkon.desktop
+x-scheme-handler/https=org.kde.falkon.desktop
+x-scheme-handler/about=org.kde.falkon.desktop
+x-scheme-handler/unknown=org.kde.falkon.desktop
 application/vnd.debian.binary-package=screw-pkg-installer.desktop
 application/vnd.flatpak=screw-pkg-installer.desktop
 application/vnd.flatpak.ref=screw-pkg-installer.desktop
