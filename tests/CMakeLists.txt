@@ -48,8 +48,9 @@ screw_add_unit_test(test_system_status)
 
 # Control Center command-line and offscreen smoke tests (no display needed).
 if(TARGET screw-control-center)
+  string(REPLACE "." "\\." SCREW_VERSION_REGEX "${PROJECT_VERSION}")
   add_test(NAME control_center_version COMMAND screw-control-center --version)
-  set_tests_properties(control_center_version PROPERTIES PASS_REGULAR_EXPRESSION "SCREW OS 0\\.3\\.0")
+  set_tests_properties(control_center_version PROPERTIES PASS_REGULAR_EXPRESSION "SCREW OS ${SCREW_VERSION_REGEX}")
 
   add_test(NAME control_center_print_info COMMAND screw-control-center --print-info)
   set_tests_properties(control_center_print_info PROPERTIES PASS_REGULAR_EXPRESSION "Kernel.*Linux")

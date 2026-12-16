@@ -1,4 +1,5 @@
-# Needed only while compiling SCREW OS inside the Debian chroot; removed afterwards.
+# Build dependencies for compiling SCREW OS on the Ubuntu 24.04 (noble) HOST that runs scripts/build-iso.sh.
+# They are installed on the host by the 'tools' stage, never into the ISO. One package per line.
 build-essential
 cmake
 ninja-build

@@ -1,3 +1,5 @@
+# Packages installed into the SCREW OS live/installed root filesystem (Ubuntu 24.04 'noble', main + universe).
+# One package per line; build-iso.sh validates every name against the archive before installing.
 linux-image-generic
 initramfs-tools
 casper
@@ -48,6 +50,7 @@ gstreamer1.0-plugins-ugly
 gstreamer1.0-libav
 gstreamer1.0-pipewire
 pipewire-pulse
+pipewire-alsa
 libqt6core6
 fonts-dejavu-core
 xkb-data
