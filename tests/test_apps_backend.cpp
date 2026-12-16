@@ -200,7 +200,7 @@ SCREW_TEST(run_autostart_launches_each_command_once) {
   const QString user = t.path() + "/user";
   write(user + "/one.desktop", desktop("One", "/bin/true 1"));
   write(user + "/two.desktop", desktop("Two", "/bin/true 2"));
-  Autostart as(user, {}, {"SCREW"});
+  Autostart as(user, {t.path() + "/no-system-autostart"}, {"SCREW"});  // hermetic: never read the host's /etc/xdg
   QList<QStringList> launched;
   const int n = runAutostart(as, [&](const QStringList& argv) {
     launched << argv;

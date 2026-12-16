@@ -10,7 +10,7 @@
 # Output: build/iso/screwos-<date>-amd64.iso, .sha256, .manifest; log: build/logs/build-iso-<timestamp>.log
 #
 # Environment (all optional): SUITE (noble) MIRROR (http://archive.ubuntu.com/ubuntu) WORK OUT STAGES PFROOT
-#   SOURCE_DATE_EPOCH (stable timestamps)  MIN_FREE_GB (10)  ALLOW_OTHER_HOST=1  SCREW_LLAMA_DIR  KRYOFFICE_DEB  KRYBROWSE_DEB
+#   SOURCE_DATE_EPOCH (stable timestamps)  MIN_FREE_GB (10)  ALLOW_OTHER_HOST=1  SKIP_APT_CHECK=1 (--check without apt metadata)  SCREW_LLAMA_DIR  KRYOFFICE_DEB  KRYBROWSE_DEB
 # The base is Ubuntu 24.04 LTS. Do not point SUITE/MIRROR at Debian: package names, casper and the kernel differ.
 set -Eeuo pipefail
 umask 022
@@ -93,7 +93,8 @@ host_is_noble() { . /etc/os-release 2>/dev/null; [ "${ID:-}" = ubuntu ] && [ "${
 if [ "$MODE" = check ]; then
   log "validating configuration (SCREW OS $VERSION, $SUITE)"
   validate_config
-  if host_is_noble; then
+  if [ "${SKIP_APT_CHECK:-0}" = 1 ]; then warn "SKIP_APT_CHECK=1: package names not resolved against the archive"
+  elif host_is_noble; then
     validate_packages_host || die "package validation failed"
     log "every listed package is installable from the host's Ubuntu noble archive (apt simulation)"
   else warn "host is not Ubuntu 24.04: package names were not resolved against the archive"; fi
@@ -243,6 +244,8 @@ has configure && { stage configure; need_rootfs
     cp -a /etc/skel/.bash_profile /var/lib/screw-hello/ && chown screw-hello:screw-hello /var/lib/screw-hello/.bash_profile
     install -d -m 0755 $PFROOT; screw-appfs --root $PFROOT init >/dev/null 2>&1 || true
     systemctl enable screw-aid.service NetworkManager.service systemd-resolved.service
+    # motd-news phones home to Canonical for a login banner SCREW OS never shows.
+    systemctl disable motd-news.timer >/dev/null 2>&1 || true
     echo screwos > /etc/hostname
     cp -a /etc/skel/.bash_profile /home/screw/ && chown -R screw:screw /home/screw
     update-initramfs -u -k all"

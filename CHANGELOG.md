@@ -19,6 +19,9 @@
 - `packages-iso.list` gains `pipewire-alsa` (ALSA-only applications and Wine reach PipeWire) and the Media Player runtime
   (`libqt6multimedia6`, `libqt6multimediawidgets6`, `libtag1v5`, GStreamer plugin sets, `pipewire-pulse`).
 - Documentation describes Ubuntu 24.04 everywhere (no "Debian-based" claims).
+- `configure` stage disables `motd-news.timer` (it contacted Canonical for a banner SCREW OS never shows).
+- Tests: `build_iso_config` / `build_iso_packages` (ctest) validate the ISO build configuration; `test_apps_backend`
+  autostart test no longer reads the host's `/etc/xdg/autostart` (it failed on hosts with extra autostart entries).
 ### Removed
 - `config/packages-runtime.list` (Debian package names, `live-boot`; referenced by nothing but the Debian script).
 - `scripts/fetch-debian-bundle.sh` (Debian-only; called a non-existent `make-local-repo.sh`).

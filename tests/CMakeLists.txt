@@ -264,3 +264,11 @@ if(TARGET screw-admin-helper)
   add_test(NAME admin_mount COMMAND bash ${CMAKE_SOURCE_DIR}/tests/scripts/admin_mount.sh $<TARGET_FILE:screw-admin-helper>)
   set_tests_properties(admin_mount PROPERTIES PASS_REGULAR_EXPRESSION "ALL PASSED" SKIP_REGULAR_EXPRESSION "^SKIPPED" TIMEOUT 300)
 endif()
+
+# ISO build configuration: lists, required files, version file, package-name validation (builds nothing).
+add_test(NAME build_iso_config COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/build-iso.sh --check)
+set_tests_properties(build_iso_config PROPERTIES ENVIRONMENT "SKIP_APT_CHECK=1" PASS_REGULAR_EXPRESSION "configuration OK")
+if(EXISTS /var/lib/apt/lists AND EXISTS /etc/os-release)
+  add_test(NAME build_iso_packages COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/build-iso.sh --check)
+  set_tests_properties(build_iso_packages PROPERTIES PASS_REGULAR_EXPRESSION "installable from the host")
+endif()
