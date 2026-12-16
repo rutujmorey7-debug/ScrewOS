@@ -2,7 +2,7 @@
 
 > YOUR SYSTEM. YOUR RULES. YOUR OS.
 
-SCREW OS is a Debian-based, Linux-kernel operating system with a custom Qt 6 / Wayland
+SCREW OS is an Ubuntu 24.04 LTS (noble) based, Linux-kernel operating system with a custom Qt 6 / Wayland
 desktop (labwc compositor initially), Btrfs snapshots and systemd. This repository is the
 development tree. **Current version: 0.3.0 (Phase 3 complete: Root Manager and Explorer; Phase 4 not started). It is not yet a bootable OS.**
 

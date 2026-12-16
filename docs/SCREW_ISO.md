@@ -3,13 +3,14 @@
 `scripts/build-iso.sh` builds a live + installer ISO. Everything in "Verified" below was executed in this repository's
 sandbox (QEMU 8.2, **no KVM**, TCG emulation); nothing was run on real hardware.
 
-## Base: Ubuntu 24.04 (noble), not Debian Stable
-The development sandbox could not reach any Debian mirror (all returned 403), only `archive.ubuntu.com`. The ISO is therefore
-built from **Ubuntu 24.04 LTS** packages (kernel 6.8, systemd, Qt 6.4, labwc 0.7.1). The pipeline is `debootstrap`-based and
-takes `SUITE` and `MIRROR` from the environment, but it has **not** been run against Debian. Moving to Debian Stable would
-need: `MIRROR=http://deb.debian.org/debian SUITE=stable`, replacing `casper` with `live-boot`, Debian package names in
-`config/packages-iso.list`, and a re-test. The packages are installed on top of the normal package manager (apt/dpkg are
-intact in the image and in installed systems).
+## Base: Ubuntu 24.04 LTS (noble)
+SCREW OS 0.8 is built from **Ubuntu 24.04 LTS** packages (kernel 6.8, systemd 255, Qt 6.4, labwc 0.7.1, PipeWire,
+NetworkManager, Polkit) with APT + dpkg as the system package manager, Wayland (labwc) and the custom Qt 6 `screw-shell`.
+The pipeline is `debootstrap`-based; only `SUITE=noble` with an Ubuntu mirror is supported and tested (the script warns
+otherwise). Repositories in the image: `noble`, `noble-updates`, `noble-security`, components `main universe`
+(`/etc/apt/sources.list.d/ubuntu.sources`). `/etc/os-release` keeps `ID=ubuntu`, `VERSION_ID=24.04`, `UBUNTU_CODENAME=noble`
+(apt, Wine and third-party `.deb` tooling depend on them) and sets `NAME="SCREW OS"`, `PRETTY_NAME="SCREW OS <version> (Ubuntu 24.04 LTS)"`,
+`ID_LIKE="ubuntu debian"` and `SCREW_VERSION`. The version comes from the `VERSION` file at the repository root.
 
 ## Result
 | | |
@@ -44,8 +45,13 @@ Requires Ubuntu 24.04, root, network, about 12 GB free, and a built llama.cpp (o
 sudo SCREW_LLAMA_DIR=/path/to/llama.cpp scripts/build-iso.sh          # all stages
 sudo STAGES="install configure prune squashfs iso checksum" scripts/build-iso.sh   # re-run later stages
 ```
-Stages: tools, bootstrap, packages, compile, install, configure, prune, squashfs, iso, checksum. Output goes to `build/iso/`,
-work files to `build/iso-work` (override with `WORK=`). Reproducibility: package versions come from the live Ubuntu archive,
+Stages: tools, bootstrap, packages, compile, install, kryoffice, browser, configure, prune, squashfs, iso, verify, checksum.
+Output goes to `build/iso/` (ISO, `.sha256`, `SHA256SUMS`, `.manifest` with the exact package versions), work files to
+`build/iso-work` (override with `WORK=`), logs to `build/logs/`.
+`scripts/build-iso.sh --check` validates configuration and package names (apt simulation) without root and builds nothing;
+`--clean` removes the work tree. The script refuses to run on a non-noble host, with too little disk (`MIN_FREE_GB`, default 10),
+or without network access to the mirror; it holds a lock, unmounts its chroot mounts on exit/interrupt, writes the ISO as
+`.partial` first, and `verify` checks the ISO file list, BIOS+UEFI boot catalog, squashfs integrity and os-release. Reproducibility: package versions come from the live Ubuntu archive,
 so two builds on different days are **not** bit-identical; the scripts and package list are reproducible, the ISO is not.
 
 ## Boot and live use
@@ -84,7 +90,6 @@ Start menu; launching SCREW AI; networking (DHCP, ping); `screw-aid` active and 
 blank virtual disk; reboot of the installed disk under UEFI and BIOS reaching the login prompt and the desktop.
 
 ## Known limitations
-* Ubuntu base, not Debian Stable (see top). The Debian pipeline is untested.
 * **Mouse not verified at desktop level:** QEMU delivered tablet/PS2 events to the guest kernel, but clicks on desktop widgets
   did not register in my automated attempts, so I cannot claim the mouse works; this may be a test-harness problem
   or a real bug and needs checking on a VM with a real display.

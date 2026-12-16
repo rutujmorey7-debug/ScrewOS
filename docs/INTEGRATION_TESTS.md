@@ -1,7 +1,7 @@
 # Integration test plans (need a real Linux environment)
 
 These cover behaviour that cannot be verified in the cloud sandbox or WSL2 (no systemd
-as PID 1). Run them in a Debian/Ubuntu VM booted with systemd, then record the result here.
+as PID 1). Run them in an Ubuntu 24.04 VM booted with systemd, then record the result here.
 
 ## Phase 2: ServiceManager against live systemd
 
@@ -35,7 +35,7 @@ Status: **NOT YET RUN.** Unit and end-to-end tests drive the helper logic in-pro
 the client's stdin/JSON protocol, exit-code handling, and dropped-privilege runs as `nobody`), but
 no test has ever executed `pkexec` or a polkit authentication agent.
 
-Prerequisites: Debian/Ubuntu VM with a desktop session, a normal user in the `sudo` group, and
+Prerequisites: Ubuntu 24.04 VM with a desktop session, a normal user in the `sudo` group, and
 SCREW installed with `-DCMAKE_INSTALL_PREFIX=/usr` (polkit only reads `/usr/share/polkit-1/actions`).
 `pkaction --action-id org.screwos.root.helper --verbose` must list the action.
 
@@ -79,7 +79,7 @@ Prerequisites: desktop session, a scratch folder `~/explorer-test`, a USB stick 
 | 11 | Disk usage on a Btrfs subvolume with compressed files | On-disk and Apparent differ; hard links counted once; snapshot/reflink sharing is NOT detected (documented limitation) |
 | 12 | Search a large tree (`/usr`) | Works; known gap: UI freezes during the search because it runs on the UI thread |
 
-## ScrewAppFS (manual checks on a real Debian desktop)
+## ScrewAppFS (manual checks on a real Ubuntu 24.04 desktop)
 
 Status: **NOT YET RUN.** Unit and crash-injection tests pass on temp directories (GCC `-Werror`,
 Clang ASan/UBSan) in a root-owned sandbox; nothing below has been done on a real user session.

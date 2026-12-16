@@ -96,4 +96,4 @@ launch ID [--wait] [--allow-root] [-- ARGS]`. Exit codes: 0 ok, 1 failed, 2 usag
 * Backups are not pruned automatically. `repair_app` is not journaled.
 * `shared/` has no API yet. `.desktop` launchers are written only if `desktopDir` is set.
 * Verified on a cloud sandbox as root without systemd/polkit/a desktop. The manual plan in
-  `docs/INTEGRATION_TESTS.md` ("ScrewAppFS") is **not yet run** on a real Debian desktop.
+  `docs/INTEGRATION_TESTS.md` ("ScrewAppFS") is **not yet run** on a real Ubuntu 24.04 desktop.

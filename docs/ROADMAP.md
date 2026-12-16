@@ -13,7 +13,7 @@ Phases run in order; a phase is done only when its code builds and its tests pas
 | 7 | Control Center pages | Planned |
 | 8 | Terminal and plugin engine (sandboxed) | Planned |
 | 9 | Security and recovery (Btrfs snapshots, rollback) | Planned |
-| 10 | Debian integration, kernel config, GRUB, bootable ISO | Planned |
+| 10 | Ubuntu 24.04 integration, kernel config, GRUB, bootable ISO | Planned |
 | 11 | Hardware testing (i5-10210U / MX130 target) | Planned |
 | 12 | 1.0 release | Planned |
 
