@@ -267,7 +267,7 @@ endif()
 
 # ISO build configuration: lists, required files, version file, package-name validation (builds nothing).
 add_test(NAME build_iso_config COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/build-iso.sh --check)
-set_tests_properties(build_iso_config PROPERTIES ENVIRONMENT "SKIP_APT_CHECK=1" PASS_REGULAR_EXPRESSION "configuration OK")
+set_tests_properties(build_iso_config PROPERTIES ENVIRONMENT "SKIP_APT_CHECK=1" PASS_REGULAR_EXPRESSION "configuration OK \\(SCREW OS ${SCREW_VERSION_FILE}\\)")
 if(EXISTS /var/lib/apt/lists AND EXISTS /etc/os-release)
   add_test(NAME build_iso_packages COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/build-iso.sh --check)
   set_tests_properties(build_iso_packages PROPERTIES PASS_REGULAR_EXPRESSION "installable from the host")

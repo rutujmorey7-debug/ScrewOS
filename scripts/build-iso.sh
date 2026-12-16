@@ -88,7 +88,8 @@ validate_packages_host() {
   return $rc
 }
 
-host_is_noble() { . /etc/os-release 2>/dev/null; [ "${ID:-}" = ubuntu ] && [ "${VERSION_CODENAME:-}" = noble ]; }
+# Runs in a subshell: sourcing os-release defines VERSION, NAME, ID ... and must never leak into this script's variables.
+host_is_noble() ( . /etc/os-release 2>/dev/null; [ "${ID:-}" = ubuntu ] && [ "${VERSION_CODENAME:-}" = noble ] )
 
 if [ "$MODE" = check ]; then
   log "validating configuration (SCREW OS $VERSION, $SUITE)"
@@ -98,7 +99,7 @@ if [ "$MODE" = check ]; then
     validate_packages_host || die "package validation failed"
     log "every listed package is installable from the host's Ubuntu noble archive (apt simulation)"
   else warn "host is not Ubuntu 24.04: package names were not resolved against the archive"; fi
-  log "configuration OK"; exit 0
+  log "configuration OK (SCREW OS $VERSION)"; exit 0
 fi
 
 [ "$(id -u)" = 0 ] || die "run as root (the build uses chroot and mounts); use --check to validate without root"
@@ -314,7 +315,7 @@ has verify && { stage verify
     grep -q "squashfs-root/$f\$" <<<"$files" || die "filesystem.squashfs is missing /$f"
   done
   tmp="$(mktemp -d)"; unsquashfs -q -d "$tmp/x" "$sq" etc/os-release >/dev/null
-  grep -q "^SCREW_VERSION=\"$VERSION\"" "$tmp/x/etc/os-release" || { rm -rf "$tmp"; die "os-release in the image does not carry SCREW_VERSION=$VERSION"; }
+  want="$(head -n1 "$ROOT/VERSION" | tr -d '[:space:]')"; grep -qx "SCREW_VERSION=\"$want\"" "$tmp/x/etc/os-release" || { rm -rf "$tmp"; die "os-release in the image does not carry SCREW_VERSION=$VERSION"; }
   [ "$(grep -c '^ID_LIKE=' "$tmp/x/etc/os-release")" = 1 ] || { rm -rf "$tmp"; die "os-release has duplicate ID_LIKE"; }
   rm -rf "$tmp"
   echo "    ISO structure, boot catalog (BIOS+UEFI), squashfs integrity and os-release verified"
