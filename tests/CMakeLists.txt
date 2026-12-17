@@ -276,3 +276,6 @@ endif()
 # Regression from the 0.8 ISO boot test: xdg-open must exist in the image and hand media files to screw-media.
 add_test(NAME media_xdg_open COMMAND bash ${CMAKE_SOURCE_DIR}/tests/scripts/media_xdg_open.sh)
 set_tests_properties(media_xdg_open PROPERTIES PASS_REGULAR_EXPRESSION "PASS|SKIP")
+
+add_test(NAME session_renderer COMMAND bash ${CMAKE_SOURCE_DIR}/tests/scripts/session_renderer.sh)
+set_tests_properties(session_renderer PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
