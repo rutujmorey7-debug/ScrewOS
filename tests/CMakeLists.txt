@@ -272,3 +272,7 @@ if(EXISTS /var/lib/apt/lists AND EXISTS /etc/os-release)
   add_test(NAME build_iso_packages COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/build-iso.sh --check)
   set_tests_properties(build_iso_packages PROPERTIES PASS_REGULAR_EXPRESSION "installable from the host")
 endif()
+
+# Regression from the 0.8 ISO boot test: xdg-open must exist in the image and hand media files to screw-media.
+add_test(NAME media_xdg_open COMMAND bash ${CMAKE_SOURCE_DIR}/tests/scripts/media_xdg_open.sh)
+set_tests_properties(media_xdg_open PROPERTIES PASS_REGULAR_EXPRESSION "PASS|SKIP")

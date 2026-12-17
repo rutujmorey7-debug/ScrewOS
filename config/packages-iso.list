@@ -51,6 +51,7 @@ gstreamer1.0-libav
 gstreamer1.0-pipewire
 pipewire-pulse
 pipewire-alsa
+xdg-utils
 libqt6core6
 fonts-dejavu-core
 xkb-data
