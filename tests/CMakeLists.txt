@@ -282,3 +282,9 @@ set_tests_properties(session_renderer PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
 
 add_test(NAME build_iso_release_checks COMMAND bash ${CMAKE_SOURCE_DIR}/tests/scripts/build_iso_release_checks.sh)
 set_tests_properties(build_iso_release_checks PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
+
+add_executable(test_window_placement test_window_placement.cpp)
+target_include_directories(test_window_placement PRIVATE ${CMAKE_SOURCE_DIR}/desktop/shell)
+screw_target_warnings(test_window_placement)
+add_test(NAME test_window_placement COMMAND test_window_placement)
+set_tests_properties(test_window_placement PROPERTIES PASS_REGULAR_EXPRESSION "PASS")

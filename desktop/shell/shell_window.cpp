@@ -1,4 +1,5 @@
 #include "shell_window.h"
+#include "window_placement.h"
 #include "sound_player.h"
 
 #include "ai_cursor.h"
@@ -325,10 +326,10 @@ WindowId ShellWindow::openApp(const QString& appId, const QString& argument) {
   spec.minWidth = app->minimumSize.width() + AppFrame::kExtraW;
   spec.minHeight = app->minimumSize.height() + AppFrame::kExtraH;
   spec.resizable = app->resizable;
-  const int w = std::min(app->defaultSize.width() + AppFrame::kExtraW, work.w);
-  const int h = std::min(app->defaultSize.height() + AppFrame::kExtraH, work.h);
   const int step = 24 * (cascade_++ % 8);
-  spec.geometry = {work.x + std::max(0, (work.w - w) / 4) + step, work.y + 16 + step, w, h};
+  const PlacedRect pr = placeInWorkArea(work.x, work.y, work.w, work.h, app->defaultSize.width() + AppFrame::kExtraW,
+                                        app->defaultSize.height() + AppFrame::kExtraH, step);
+  spec.geometry = {pr.x, pr.y, pr.w, pr.h};
   pendingContent_ = content;
   const WindowId id = ctx_.windows().create(spec);
   pendingContent_ = nullptr;
