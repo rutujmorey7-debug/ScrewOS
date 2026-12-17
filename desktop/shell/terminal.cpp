@@ -12,6 +12,7 @@
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QShowEvent>
 #include <QStandardPaths>
 #include <QVBoxLayout>
 
@@ -69,6 +70,13 @@ class Terminal : public QWidget {
     if (::geteuid() == 0) append("WARNING: the SCREW desktop is running as root, so this shell is root too.\n");
     startShell();
   }
+  // Typing must work as soon as the window opens: put the caret in the input line when shown/activated.
+  void showEvent(QShowEvent* e) override { QWidget::showEvent(e); in_->setFocus(Qt::ActiveWindowFocusReason); }
+  void changeEvent(QEvent* e) override {
+    QWidget::changeEvent(e);
+    if (e->type() == QEvent::ActivationChange && isActiveWindow() && !in_->hasFocus()) in_->setFocus(Qt::ActiveWindowFocusReason);
+  }
+
   ~Terminal() override {
     if (proc_ != nullptr) {
       proc_->disconnect();

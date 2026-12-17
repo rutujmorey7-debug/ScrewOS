@@ -247,6 +247,8 @@ has configure && { stage configure; need_rootfs
     systemctl enable screw-aid.service NetworkManager.service systemd-resolved.service
     # motd-news phones home to Canonical for a login banner SCREW OS never shows.
     systemctl disable motd-news.timer >/dev/null 2>&1 || true
+    # The stock Ubuntu login banner (help.ubuntu.com, Landscape, Ubuntu Pro ads) is not SCREW OS; /etc/issue carries the identity.
+    [ -d /etc/update-motd.d ] && chmod -x /etc/update-motd.d/* 2>/dev/null || true
     echo screwos > /etc/hostname
     cp -a /etc/skel/.bash_profile /home/screw/ && chown -R screw:screw /home/screw
     update-initramfs -u -k all"
@@ -293,6 +295,10 @@ ISO="$OUT/screwos-$DATE-amd64.iso"
 has iso && { stage iso
   [ -f "$WORK/iso/casper/filesystem.squashfs" ] || die "no filesystem.squashfs: run the 'squashfs' stage first"
   mkdir -p "$OUT" "$WORK/iso/boot/grub"; cp "$ROOT/iso/grub.cfg" "$WORK/iso/boot/grub/grub.cfg"
+  # casper-md5check.service verifies /cdrom/md5sum.txt on every live boot; without it the unit fails.
+  # Lists only files we own (boot images added by grub-mkrescue are not covered, matching Ubuntu's own exclusions).
+  ( cd "$WORK/iso" && rm -f md5sum.txt && find . -type f ! -name md5sum.txt -print0 | LC_ALL=C sort -z | xargs -0 md5sum > md5sum.txt ) \
+    || die "cannot write md5sum.txt"
   ISO_PART="$ISO.partial"; rm -f "$ISO_PART"
   # Build to a .partial name so an interrupted run never leaves something that looks like a finished ISO.
   grub-mkrescue -o "$ISO_PART" "$WORK/iso" -- -volid SCREWOS >/dev/null 2>&1 || { rm -f "$ISO_PART"; die "grub-mkrescue failed"; }
@@ -303,7 +309,7 @@ has verify && { stage verify
   [ -f "$ISO" ] || die "no ISO to verify at $ISO (run the 'iso' stage)"
   need_x() { command -v "$1" >/dev/null || die "verification needs $1"; }; need_x xorriso; need_x unsquashfs
   listing="$(xorriso -indev "$ISO" -find / -maxdepth 3 2>/dev/null)" || die "cannot read $ISO"
-  for f in /casper/vmlinuz /casper/initrd /casper/filesystem.squashfs /boot/grub/grub.cfg; do
+  for f in /casper/vmlinuz /casper/initrd /casper/filesystem.squashfs /boot/grub/grub.cfg /md5sum.txt; do
     grep -qF "'$f'" <<<"$listing" || die "ISO is missing $f"
   done
   et="$(xorriso -indev "$ISO" -report_el_torito plain 2>/dev/null)"

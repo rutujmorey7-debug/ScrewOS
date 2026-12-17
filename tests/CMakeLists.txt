@@ -279,3 +279,6 @@ set_tests_properties(media_xdg_open PROPERTIES PASS_REGULAR_EXPRESSION "PASS|SKI
 
 add_test(NAME session_renderer COMMAND bash ${CMAKE_SOURCE_DIR}/tests/scripts/session_renderer.sh)
 set_tests_properties(session_renderer PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
+
+add_test(NAME build_iso_release_checks COMMAND bash ${CMAKE_SOURCE_DIR}/tests/scripts/build_iso_release_checks.sh)
+set_tests_properties(build_iso_release_checks PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
