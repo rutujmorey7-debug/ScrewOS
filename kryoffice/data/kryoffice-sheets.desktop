@@ -1,0 +1,17 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=KrySheets
+GenericName=Spreadsheet
+Comment=Create and edit spreadsheets
+Exec=/usr/bin/kryoffice %U
+Icon=screw-kryoffice-sheets
+Terminal=false
+Categories=Office;Spreadsheet;
+StartupWMClass=KryOffice
+MimeType=application/vnd.ms-excel;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.oasis.opendocument.spreadsheet;text/csv;
+Actions=New;
+
+[Desktop Action New]
+Name=New spreadsheet
+Exec=/usr/bin/kryoffice --new:cell

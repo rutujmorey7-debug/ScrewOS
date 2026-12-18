@@ -1,0 +1,15 @@
+# System-wide defaults installed to /etc/xdg/mimeapps.list. Per-user choices in ~/.config/mimeapps.list
+# (Settings > Apps > Default apps) always take precedence.
+[Default Applications]
+application/msword=kryoffice-writer.desktop;
+application/vnd.openxmlformats-officedocument.wordprocessingml.document=kryoffice-writer.desktop;
+application/vnd.oasis.opendocument.text=kryoffice-writer.desktop;
+application/rtf=kryoffice-writer.desktop;
+application/vnd.ms-excel=kryoffice-sheets.desktop;
+application/vnd.openxmlformats-officedocument.spreadsheetml.sheet=kryoffice-sheets.desktop;
+application/vnd.oasis.opendocument.spreadsheet=kryoffice-sheets.desktop;
+text/csv=kryoffice-sheets.desktop;
+application/vnd.ms-powerpoint=kryoffice-slides.desktop;
+application/vnd.openxmlformats-officedocument.presentationml.presentation=kryoffice-slides.desktop;
+application/vnd.oasis.opendocument.presentation=kryoffice-slides.desktop;
+application/pdf=kryoffice-pdf.desktop;

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Linux Application Launcher
+Comment=Inspect an AppImage or native program, add it to the launcher or run it once
+Exec=screw-pkg-installer --launcher %f
+Icon=screw-appimage-launcher
+Terminal=false
+Categories=System;
+MimeType=application/vnd.appimage;application/x-iso9660-appimage;

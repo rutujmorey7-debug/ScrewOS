@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<!--
+  SCREW Root Manager: authorization for the privileged helper.
+
+  Every call needs administrator authentication (auth_admin, deliberately not auth_admin_keep),
+  so a previous approval can never be reused for a later, different change. Only an active local
+  session can be authorized; remote or inactive sessions are refused.
+  The helper path below is filled in by CMake and must match the installed file exactly.
+-->
+<policyconfig>
+  <vendor>SCREW OS</vendor>
+  <vendor_url>https://screw-os.invalid/</vendor_url>
+
+  <action id="org.screwos.root.helper">
+    <description>Change system files, permissions and ownership with SCREW Root Manager</description>
+    <message>Authentication is required to change system files, permissions or ownership</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@SCREW_HELPER_INSTALL_PATH@</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">false</annotate>
+  </action>
+</policyconfig>

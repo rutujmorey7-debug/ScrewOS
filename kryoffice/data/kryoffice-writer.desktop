@@ -1,0 +1,17 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=KryWriter
+GenericName=Word Processor
+Comment=Create and edit text documents
+Exec=/usr/bin/kryoffice %U
+Icon=screw-kryoffice-writer
+Terminal=false
+Categories=Office;WordProcessor;
+StartupWMClass=KryOffice
+MimeType=application/msword;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;application/rtf;
+Actions=New;
+
+[Desktop Action New]
+Name=New document
+Exec=/usr/bin/kryoffice --new:word

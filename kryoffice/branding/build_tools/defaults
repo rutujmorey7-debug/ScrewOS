@@ -1,0 +1,3 @@
+# KryOffice branding overlay for ONLYOFFICE build_tools (see ../../README / docs/KRYOFFICE.md).
+# use_base_defaults keeps upstream's plugin lists; only differences belong here.
+use_base_defaults="1"

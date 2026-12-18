@@ -1,0 +1,156 @@
+diff --git a/apps/documenteditor/main/index.html.deploy b/apps/documenteditor/main/index.html.deploy
+index 3df1bc54..5247bc65 100644
+--- a/apps/documenteditor/main/index.html.deploy
++++ b/apps/documenteditor/main/index.html.deploy
+@@ -1,7 +1,7 @@
+ <!DOCTYPE html>
+ <html>
+ <head>
+-    <title>ONLYOFFICE Document Editor</title>
++    <title>KryWriter</title>
+     <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=IE8"/>
+     <meta name="description" content="" />
+@@ -244,6 +244,25 @@
+             50%  { opacity:1; }
+             100% { opacity:0.5; }
+         }
++        /* KryOffice: loading-screen animations (shimmer sweep + soft fade-in); disabled for reduced-motion users. */
++        .loadmask { animation: kryFadeIn .35s ease-out both; }
++        .loadmask > .sktoolbar li:not(.space),
++        .loadmask > .placeholder > .line { position: relative; overflow: hidden; }
++        .loadmask > .sktoolbar li:not(.space)::after,
++        .loadmask > .placeholder > .line::after {
++            content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 60%;
++            background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent);
++            transform: translateX(-100%);
++            animation: kryShimmer 1.6s infinite ease-in-out;
++        }
++        .loadmask > .placeholder { animation: kryRise .6s cubic-bezier(.2,.8,.2,1) both; }
++        @keyframes kryFadeIn { from { opacity: 0; } to { opacity: 1; } }
++        @keyframes kryRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
++        @keyframes kryShimmer { to { transform: translateX(260%); } }
++        @media (prefers-reduced-motion: reduce) {
++            .loadmask, .loadmask > .placeholder { animation: none; }
++            .loadmask > .sktoolbar li::after, .loadmask > .placeholder > .line::after { display: none; }
++        }
+     </style>
+ 
+     <script>
+diff --git a/apps/documenteditor/main/index_loader.html.deploy b/apps/documenteditor/main/index_loader.html.deploy
+index d16cab46..78b36d5a 100644
+--- a/apps/documenteditor/main/index_loader.html.deploy
++++ b/apps/documenteditor/main/index_loader.html.deploy
+@@ -1,7 +1,7 @@
+ <!DOCTYPE html>
+ <html>
+ <head>
+-    <title>ONLYOFFICE Document Editor</title>
++    <title>KryWriter</title>
+     <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=IE8"/>
+     <meta name="description" content="" />
+diff --git a/apps/presentationeditor/main/index.html.deploy b/apps/presentationeditor/main/index.html.deploy
+index 0810963d..d83859f0 100644
+--- a/apps/presentationeditor/main/index.html.deploy
++++ b/apps/presentationeditor/main/index.html.deploy
+@@ -1,7 +1,7 @@
+ <!DOCTYPE html>
+ <html style="width:100%; height:100%;">
+ <head>
+-    <title>ONLYOFFICE Presentation Editor</title>
++    <title>KrySlides</title>
+     <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=IE8"/>
+     <meta name="description" content="" />
+@@ -264,6 +264,25 @@
+         .pixel-ratio__1_5 {
+             --scaled-one-px-value: calc(1px / 1.5);
+         }
++        /* KryOffice: loading-screen animations (shimmer sweep + soft fade-in); disabled for reduced-motion users. */
++        .loadmask { animation: kryFadeIn .35s ease-out both; }
++        .loadmask > .sktoolbar li:not(.space),
++        .loadmask > .placeholder > .line { position: relative; overflow: hidden; }
++        .loadmask > .sktoolbar li:not(.space)::after,
++        .loadmask > .placeholder > .line::after {
++            content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 60%;
++            background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent);
++            transform: translateX(-100%);
++            animation: kryShimmer 1.6s infinite ease-in-out;
++        }
++        .loadmask > .placeholder { animation: kryRise .6s cubic-bezier(.2,.8,.2,1) both; }
++        @keyframes kryFadeIn { from { opacity: 0; } to { opacity: 1; } }
++        @keyframes kryRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
++        @keyframes kryShimmer { to { transform: translateX(260%); } }
++        @media (prefers-reduced-motion: reduce) {
++            .loadmask, .loadmask > .placeholder { animation: none; }
++            .loadmask > .sktoolbar li::after, .loadmask > .placeholder > .line::after { display: none; }
++        }
+     </style>
+ 
+     <script>
+diff --git a/apps/presentationeditor/main/index_loader.html.deploy b/apps/presentationeditor/main/index_loader.html.deploy
+index 9f8a1337..43ecdcfb 100644
+--- a/apps/presentationeditor/main/index_loader.html.deploy
++++ b/apps/presentationeditor/main/index_loader.html.deploy
+@@ -1,7 +1,7 @@
+ <!DOCTYPE html>
+ <html style="width:100%; height:100%;">
+ <head>
+-    <title>ONLYOFFICE Presentation Editor</title>
++    <title>KrySlides</title>
+     <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=IE8"/>
+     <meta name="description" content="" />
+diff --git a/apps/spreadsheeteditor/main/index.html.deploy b/apps/spreadsheeteditor/main/index.html.deploy
+index 4feeffdf..43b7214d 100644
+--- a/apps/spreadsheeteditor/main/index.html.deploy
++++ b/apps/spreadsheeteditor/main/index.html.deploy
+@@ -1,7 +1,7 @@
+ <!DOCTYPE html>
+ <html>
+ <head>
+-    <title>ONLYOFFICE Document Editor</title>
++    <title>KrySheets</title>
+     <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=IE8"/>
+     <meta name="description" content="" />
+@@ -319,6 +319,25 @@
+         .pixel-ratio__1_5 {
+             --scaled-one-px-value: calc(1px / 1.5);
+         }
++        /* KryOffice: loading-screen animations (shimmer sweep + soft fade-in); disabled for reduced-motion users. */
++        .loadmask { animation: kryFadeIn .35s ease-out both; }
++        .loadmask > .sktoolbar li:not(.space),
++        .loadmask > .placeholder > .line { position: relative; overflow: hidden; }
++        .loadmask > .sktoolbar li:not(.space)::after,
++        .loadmask > .placeholder > .line::after {
++            content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 60%;
++            background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent);
++            transform: translateX(-100%);
++            animation: kryShimmer 1.6s infinite ease-in-out;
++        }
++        .loadmask > .placeholder { animation: kryRise .6s cubic-bezier(.2,.8,.2,1) both; }
++        @keyframes kryFadeIn { from { opacity: 0; } to { opacity: 1; } }
++        @keyframes kryRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
++        @keyframes kryShimmer { to { transform: translateX(260%); } }
++        @media (prefers-reduced-motion: reduce) {
++            .loadmask, .loadmask > .placeholder { animation: none; }
++            .loadmask > .sktoolbar li::after, .loadmask > .placeholder > .line::after { display: none; }
++        }
+     </style>
+ 
+     <script>
+diff --git a/apps/spreadsheeteditor/main/index_loader.html.deploy b/apps/spreadsheeteditor/main/index_loader.html.deploy
+index cb18fef1..03862746 100644
+--- a/apps/spreadsheeteditor/main/index_loader.html.deploy
++++ b/apps/spreadsheeteditor/main/index_loader.html.deploy
+@@ -1,7 +1,7 @@
+ <!DOCTYPE html>
+ <html>
+ <head>
+-    <title>ONLYOFFICE Document Editor</title>
++    <title>KrySheets</title>
+     <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=IE8"/>
+     <meta name="description" content="" />

@@ -1,0 +1,6 @@
+set(CMAKE_AUTOMOC ON)
+add_library(screw_wincompat STATIC win_core.cpp win_core.h)
+target_include_directories(screw_wincompat PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(screw_wincompat PUBLIC Qt6::Core)
+screw_target_warnings(screw_wincompat)
+add_subdirectory(app)

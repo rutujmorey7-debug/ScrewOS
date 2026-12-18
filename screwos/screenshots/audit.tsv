@@ -1,0 +1,35 @@
+org.screwos.calculator	yes	other-apps/calculator-window.png	
+org.screwos.applications	yes	system-apps/applications-window.png	
+org.screwos.taskmanager	yes	task-manager/taskmanager-window.png	
+org.screwos.sysinfo	yes	system-apps/sysinfo-window.png	
+org.screwos.paint	yes	other-apps/paint-window.png	
+org.screwos.ai	yes	system-apps/ai-window.png	
+org.screwos.notepad	yes	other-apps/notepad-window.png	
+org.screwos.appearance	yes	system-apps/appearance-window.png	
+org.screwos.settings	yes	settings/settings-window.png	
+org.screwos.terminal	yes	system-apps/terminal-window.png	
+org.screwos.explorer	yes	file-manager/explorer-window.png	
+settings-home	yes	settings/settings-home.png	
+settings-display	yes	settings/settings-display.png	query 'Display'
+settings-personalization	yes	settings/settings-personalization.png	query 'Personalization'
+settings-network	yes	settings/settings-network.png	query 'Wi-Fi'
+settings-accounts	yes	settings/settings-accounts.png	query 'Accounts'
+settings-about	yes	settings/settings-about.png	query 'About'
+settings-time-language	yes	settings/settings-time-language.png	query 'Time'
+settings-apps	yes	settings/settings-apps.png	query 'Apps'
+settings-storage	yes	settings/settings-storage.png	query 'Storage'
+desktop-normal	yes	desktop/desktop-normal.png	
+start-menu	yes	taskbar/taskbar-start-menu.png	
+search	yes	taskbar/taskbar-search.png	
+quick-settings	yes	taskbar/taskbar-quick-settings.png	
+notification-center	yes	taskbar/taskbar-notification-center.png	
+calendar	yes	taskbar/taskbar-calendar.png	
+clipboard	yes	taskbar/taskbar-clipboard.png	
+explorer-home	yes	file-manager/file-manager-home.png	opens in the home folder
+explorer-documents	yes	file-manager/file-manager-listing.png	double-clicked Documents/
+explorer-properties	yes	file-manager/file-manager-properties-pane.png	selected file: properties shown in the right-hand pane (no separate dialog exists)
+explorer-context-menu	yes	file-manager/file-manager-context-menu.png	right-click on a file
+screw-control-center	yes	system-apps/control-center.png	standalone
+screw-explorer	yes	file-manager/file-manager-standalone.png	standalone
+screw-ai	no	-	exited:        status | ask [--mode M] "request"  (uses the screw-aid service)
+screw-hello	yes	system-apps/screw-hello-setup.png	standalone

@@ -1,0 +1,18 @@
+#!/bin/bash
+# Download Gemma 3 270M (GGUF) for the SCREW AI service. The model is NOT part of the ISO.
+# Usage: sudo screw-install-model [URL]   (default URL is the ggml-org build on Hugging Face)
+set -euo pipefail
+URL="${1:-https://huggingface.co/ggml-org/gemma-3-270m-it-GGUF/resolve/main/gemma-3-270m-it-Q8_0.gguf}"
+DIR=/var/lib/screw-ai/models
+NAME="$(basename "$URL")"
+[ "$(id -u)" = 0 ] || { echo "run as root: sudo screw-install-model" >&2; exit 1; }
+install -d -o screw-aid -g screw-ai -m 0750 "$DIR"
+tmp="$(mktemp -p "$DIR" .download.XXXXXX)"; trap 'rm -f "$tmp"' EXIT
+echo "Downloading $URL"
+curl -fL --proto '=https' --tlsv1.2 -o "$tmp" "$URL"
+head -c 4 "$tmp" | grep -q GGUF || { echo "not a GGUF file, refusing to install it" >&2; exit 1; }
+chown screw-aid:screw-ai "$tmp"; chmod 0640 "$tmp"; mv "$tmp" "$DIR/$NAME"; trap - EXIT
+sed -i '/^model *=/d;/^# model *=/d' /etc/screw/aid.conf
+echo "model = $DIR/$NAME" >> /etc/screw/aid.conf
+systemctl restart screw-aid.service
+echo "Installed $NAME. Check with: screw-ai status"

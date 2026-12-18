@@ -1,0 +1,14 @@
+# Build dependencies for compiling SCREW OS on the Ubuntu 24.04 (noble) HOST that runs scripts/build-iso.sh.
+# They are installed on the host by the 'tools' stage, never into the ISO. One package per line.
+build-essential
+cmake
+ninja-build
+pkg-config
+git
+qt6-base-dev
+qt6-wayland-dev
+libqt6svg6-dev
+libpolkit-gobject-1-dev
+libsystemd-dev
+qt6-multimedia-dev
+libtag1-dev

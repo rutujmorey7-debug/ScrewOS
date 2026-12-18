@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<defs>
+<linearGradient id="bg" x1="0.1" y1="0" x2="0.9" y2="1"><stop offset="0" stop-color="#94a3b8"/><stop offset="1" stop-color="#475569"/></linearGradient>
+<linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.34"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.55"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.05"/><stop offset="1" stop-color="#000" stop-opacity="0.25"/></linearGradient>
+<linearGradient id="wh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dfe8f5"/></linearGradient>
+<filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#000" flood-opacity="0.32"/></filter>
+<filter id="tsh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity="0.28"/></filter>
+
+</defs>
+<rect x="12" y="12" width="232" height="232" rx="58" fill="url(#bg)" filter="url(#tsh)"/>
+<path d="M70 12h116a58 58 0 0 1 58 58v18C186 112 70 112 12 88V70A58 58 0 0 1 70 12z" fill="url(#gloss)" opacity="0.75"/>
+<rect x="13" y="13" width="230" height="230" rx="57" fill="none" stroke="url(#rim)" stroke-width="2"/>
+<g filter="url(#sh)">
+
+<path d="M184.4 114.7 L203.3 118.0 L203.3 138.0 L184.4 141.3 L181.5 150.4 L194.8 164.2 L183.1 180.4 L165.8 172.0 L158.1 177.6 L160.8 196.6 L141.8 202.7 L132.8 185.8 L123.2 185.8 L114.2 202.7 L95.2 196.6 L97.9 177.6 L90.2 172.0 L72.9 180.4 L61.2 164.2 L74.5 150.4 L71.6 141.3 L52.7 138.0 L52.7 118.0 L71.6 114.7 L74.5 105.6 L61.2 91.8 L72.9 75.6 L90.2 84.0 L97.9 78.4 L95.2 59.4 L114.2 53.3 L123.2 70.2 L132.8 70.2 L141.8 53.3 L160.8 59.4 L158.1 78.4 L165.8 84.0 L183.1 75.6 L194.8 91.8 L181.5 105.6z M106 128 a22 22 0 1 0 44 0 a22 22 0 1 0 -44 0z" fill="url(#wh)" fill-rule="evenodd"/>
+<circle cx="128" cy="128" r="40" fill="none" stroke="#94a3b8" stroke-width="5" opacity="0.5"/>
+
+</g>
+</svg>

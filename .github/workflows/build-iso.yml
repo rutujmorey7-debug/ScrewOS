@@ -1,0 +1,148 @@
+name: Build SCREW OS ISO
+
+# Builds the amd64 ISO on Ubuntu 24.04 with scripts/build-iso.sh and publishes it as a GitHub Release.
+#  - Push a tag such as v0.8   -> build, then create/update the release for that tag.
+#  - Run manually (Actions tab) -> same, using the tag you enter (default v0.8); the tag is created at the selected commit.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag"
+        required: true
+        default: "v0.8"
+
+concurrency:
+  group: build-iso-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # llama.cpp commit the ISO's SCREW AI backend is built against (static libs, no native CPU flags).
+  LLAMA_COMMIT: 838093f192e8cf918b08bc9289493598e0a5a81e
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Check tag against VERSION
+        run: |
+          set -eu
+          case "$TAG" in v[0-9]*) ;; *) echo "tag '$TAG' must look like v0.8" >&2; exit 1;; esac
+          ver="$(head -n1 VERSION | tr -d '[:space:]')"
+          case "$ver" in "${TAG#v}"|"${TAG#v}".*) ;; *) echo "tag $TAG does not match VERSION $ver" >&2; exit 1;; esac
+          echo "VERSION=$ver" >> "$GITHUB_ENV"
+
+      - name: Free disk space
+        run: |
+          set -eu
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo apt-get clean
+          df -h / | tail -1
+
+      - name: Validate build configuration
+        run: SKIP_APT_CHECK=1 scripts/build-iso.sh --check
+
+      - name: Install host build tools
+        run: sudo STAGES=tools scripts/build-iso.sh
+
+      - name: Restore llama.cpp build
+        id: llama-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/llama.cpp
+          key: llama-${{ env.LLAMA_COMMIT }}-static-nonative
+
+      - name: Build llama.cpp (static)
+        if: steps.llama-cache.outputs.cache-hit != 'true'
+        run: |
+          set -eu
+          d="$RUNNER_TEMP/llama.cpp"
+          git init -q "$d"
+          git -C "$d" fetch -q --depth 1 https://github.com/ggml-org/llama.cpp "$LLAMA_COMMIT"
+          git -C "$d" checkout -q FETCH_HEAD
+          cmake -S "$d" -B "$d/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF \
+            -DGGML_OPENMP=OFF -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_TOOLS=OFF
+          cmake --build "$d/build" --target llama
+
+      - name: Build the ISO
+        run: |
+          set -eu
+          export SCREW_LLAMA_DIR="$RUNNER_TEMP/llama.cpp" MIN_FREE_GB=8
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          sudo --preserve-env=SCREW_LLAMA_DIR,MIN_FREE_GB,SOURCE_DATE_EPOCH scripts/build-iso.sh
+
+      - name: Collect and verify outputs
+        run: |
+          set -eu
+          mkdir -p dist
+          iso="$(ls build/iso/screwos-*-amd64.iso)"
+          [ "$(echo "$iso" | wc -l)" = 1 ] || { echo "expected exactly one ISO" >&2; exit 1; }
+          cp "$iso" "${iso%.iso}.manifest" dist/
+          ( cd dist && sha256sum "$(basename "$iso")" > "$(basename "$iso").sha256" && sha256sum -c "$(basename "$iso").sha256" )
+          ls -l dist
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: screwos-iso
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: build/logs/*
+          if-no-files-found: ignore
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # create the release and upload assets
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: screwos-iso
+          path: dist
+
+      - name: Verify checksum before publishing
+        run: cd dist && sha256sum -c ./*.sha256
+
+      - name: Create or update the release
+        run: |
+          set -eu
+          cd dist
+          iso="$(ls screwos-*-amd64.iso)"; sum="$(cut -d' ' -f1 "$iso.sha256")"
+          printf 'SCREW OS 0.8 (Ubuntu 24.04 based) amd64 live ISO.\n\nSHA256: `%s`\n\nVerify: `sha256sum -c %s.sha256`\n\nBuilt by GitHub Actions from commit %s. Boots on BIOS and UEFI. Write it to a USB stick or boot it in a VM; do not install over a disk you care about without a backup.\n' \
+            "$sum" "$iso" "$GITHUB_SHA" > notes.md
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$iso" "$iso.sha256" "${iso%.iso}.manifest" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$iso" "$iso.sha256" "${iso%.iso}.manifest" --title "SCREW OS 0.8" \
+              --notes-file notes.md --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"
+          fi
+
+      - name: Verify the published asset
+        run: |
+          set -eu
+          cd dist; iso="$(ls screwos-*-amd64.iso)"; want="$(stat -c %s "$iso")"
+          got="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq ".assets[] | select(.name==\"$iso\") | .size")"
+          [ "$got" = "$want" ] || { echo "uploaded size $got != $want" >&2; exit 1; }
+          echo "Published: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$iso ($got bytes)"

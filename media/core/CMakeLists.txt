@@ -1,0 +1,12 @@
+# screw::media_core: library, metadata (TagLib), playlists, queue logic, subtitles. No playback here.
+find_package(Qt6 6.2 QUIET COMPONENTS Core Gui)
+pkg_check_modules(TAGLIB QUIET IMPORTED_TARGET taglib)
+if (Qt6Core_FOUND AND TAGLIB_FOUND)
+  set(CMAKE_AUTOMOC ON)
+  add_library(screw_media_core STATIC media_types.cpp metadata.cpp subtitles.cpp play_queue.cpp library.cpp library.h)
+  add_library(screw::media_core ALIAS screw_media_core)
+  target_include_directories(screw_media_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(screw_media_core PUBLIC Qt6::Core Qt6::Gui PkgConfig::TAGLIB)
+  set_target_properties(screw_media_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  screw_target_warnings(screw_media_core)
+endif()

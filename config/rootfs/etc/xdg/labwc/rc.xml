@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!--
+  SCREW OS compositor configuration.
+
+  The whole desktop is one full-screen application (screw-shell) with its own window manager, so the compositor must NOT
+  grab the keys the shell uses (Alt+Tab, Alt+F4, Super+Arrow, Super+... and so on). labwc's built-in keybindings are
+  therefore left out: there is no default element below. Keyboard shortcuts are defined and customised in the
+  shell (Settings > System > Keyboard shortcuts).
+-->
+<labwc_config>
+  <theme>
+    <name></name>
+    <cornerRadius>8</cornerRadius>
+    <font name="sans" size="10" />
+  </theme>
+  <keyboard>
+    <!-- labwc falls back to its built-in keybindings when none are defined, so one inert binding is declared on purpose. -->
+    <keybind key="W-F24">
+      <action name="None" />
+    </keybind>
+    <!-- Hardware media keys control the SCREW Media Player (if it is not running the command just exits). -->
+    <keybind key="XF86AudioPlay"><action name="Execute"><command>screw-media --play-pause</command></action></keybind>
+    <keybind key="XF86AudioPause"><action name="Execute"><command>screw-media --pause</command></action></keybind>
+    <keybind key="XF86AudioStop"><action name="Execute"><command>screw-media --stop</command></action></keybind>
+    <keybind key="XF86AudioNext"><action name="Execute"><command>screw-media --next</command></action></keybind>
+    <keybind key="XF86AudioPrev"><action name="Execute"><command>screw-media --previous</command></action></keybind>
+  </keyboard>
+</labwc_config>

@@ -1,0 +1,6 @@
+add_library(screw_desktop_core STATIC src/window_manager.cpp src/theme.cpp src/system_status.cpp src/calculator.cpp)
+add_library(screw::desktop ALIAS screw_desktop_core)
+target_include_directories(screw_desktop_core PUBLIC include)
+target_link_libraries(screw_desktop_core PUBLIC screw::core)
+set_target_properties(screw_desktop_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+screw_target_warnings(screw_desktop_core)

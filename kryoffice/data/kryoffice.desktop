@@ -1,0 +1,26 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=KryOffice
+GenericName=Office Suite
+Comment=Edit documents, spreadsheets, presentations and PDF files
+Exec=/usr/bin/kryoffice %U
+Icon=screw-kryoffice
+Terminal=false
+Categories=Office;WordProcessor;Spreadsheet;Presentation;
+Keywords=Office;Document;Spreadsheet;Presentation;PDF;docx;xlsx;pptx;
+StartupWMClass=KryOffice
+MimeType=application/msword;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;application/rtf;text/plain;application/vnd.ms-excel;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.oasis.opendocument.spreadsheet;text/csv;application/vnd.ms-powerpoint;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.oasis.opendocument.presentation;application/pdf;
+Actions=NewDocument;NewSpreadsheet;NewPresentation;
+
+[Desktop Action NewDocument]
+Name=New document
+Exec=/usr/bin/kryoffice --new:word
+
+[Desktop Action NewSpreadsheet]
+Name=New spreadsheet
+Exec=/usr/bin/kryoffice --new:cell
+
+[Desktop Action NewPresentation]
+Name=New presentation
+Exec=/usr/bin/kryoffice --new:slide

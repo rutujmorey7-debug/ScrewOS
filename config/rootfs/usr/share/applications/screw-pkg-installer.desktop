@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Linux Package Installer
+Comment=Inspect and install DEB, Flatpak, Snap packages and source archives
+Exec=screw-pkg-installer %f
+Icon=screw-pkg-installer
+Terminal=false
+Categories=System;PackageManager;
+MimeType=application/vnd.debian.binary-package;application/vnd.flatpak;application/vnd.flatpak.ref;application/vnd.snap;application/gzip;application/x-compressed-tar;application/x-xz-compressed-tar;application/x-bzip-compressed-tar;application/x-tar;

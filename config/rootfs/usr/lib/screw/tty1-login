@@ -1,0 +1,22 @@
+#!/bin/sh
+# Started by getty@tty1 (see getty@tty1.service.d/autologin.conf). Decides who, if anyone, is logged in automatically:
+#   live ISO                         -> the passwordless live user "screw"
+#   first boot of an installed system -> the locked setup account "screw-hello" (runs the SCREW OS HELLO assistant)
+#   /etc/screw/autologin = <user>    -> that user (written only if the user ticked "sign in automatically")
+#   otherwise                        -> a normal password login prompt
+TTY="$1"
+user=""
+if [ -d /run/live ] || [ -d /cdrom ] || grep -qw 'boot=casper' /proc/cmdline 2>/dev/null; then
+  user=screw
+elif [ -r /etc/screw/autologin ]; then
+  u=$(head -n1 /etc/screw/autologin)
+  case "$u" in ''|*[!a-z0-9_-]*|[!a-z_]*) u="" ;; esac
+  [ -n "$u" ] && [ "$u" != root ] && id -u "$u" >/dev/null 2>&1 && user="$u"
+elif [ -x /usr/libexec/screw-hello-helper ] && ! grep -qw 'screw.nohello=1' /proc/cmdline 2>/dev/null &&
+     [ "$(/usr/libexec/screw-hello-helper status 2>/dev/null)" = first-boot ] && id -u screw-hello >/dev/null 2>&1; then
+  user=screw-hello
+fi
+if [ -n "$user" ]; then
+  exec /sbin/agetty -o '-p -f -- \u' --noclear --autologin "$user" "$TTY" "${TERM:-linux}"
+fi
+exec /sbin/agetty --noclear "$TTY" "${TERM:-linux}"
