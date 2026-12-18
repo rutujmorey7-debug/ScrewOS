@@ -283,8 +283,8 @@ has squashfs && { stage squashfs; need_rootfs
   [ "${#k[@]}" -ge 1 ] && [ "${#i[@]}" -ge 1 ] || die "rootfs has no kernel/initrd in /boot: run the 'packages' and 'configure' stages"
   cp "${k[-1]}" "$WORK/iso/casper/vmlinuz"; cp "${i[-1]}" "$WORK/iso/casper/initrd"
   rm -f "$WORK/iso/casper/filesystem.squashfs"
-  ts=(); [ -n "${SOURCE_DATE_EPOCH:-}" ] && ts=(-mkfs-time "$SOURCE_DATE_EPOCH" -all-time "$SOURCE_DATE_EPOCH")
-  mksquashfs "$R" "$WORK/iso/casper/filesystem.squashfs" -comp xz -Xbcj x86 -b 1M -noappend "${ts[@]}" \
+  # mksquashfs reads SOURCE_DATE_EPOCH itself and refuses it together with -mkfs-time/-all-time (this broke the CI build).
+  mksquashfs "$R" "$WORK/iso/casper/filesystem.squashfs" -comp xz -Xbcj x86 -b 1M -noappend \
     -e boot/vmlinuz-* -e boot/initrd.img-* -no-progress >/dev/null
   # Integrity: the squashfs must be readable and contain what the live system needs.
   unsquashfs -s "$WORK/iso/casper/filesystem.squashfs" >/dev/null || die "filesystem.squashfs is corrupt"
