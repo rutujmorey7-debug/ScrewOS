@@ -252,7 +252,9 @@ has configure && { stage configure; need_rootfs
     echo screwos > /etc/hostname
     cp -a /etc/skel/.bash_profile /home/screw/ && chown -R screw:screw /home/screw
     # Animated SCREW boot splash: the theme must be selected before the initramfs is rebuilt so it is embedded in it.
-    plymouth-set-default-theme screw
+    # (Ubuntu's plymouth has no plymouth-set-default-theme; its initramfs hook follows the default.plymouth alternative.)
+    update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth /usr/share/plymouth/themes/screw/screw.plymouth 200
+    update-alternatives --set default.plymouth /usr/share/plymouth/themes/screw/screw.plymouth
     update-initramfs -u -k all"
   # Identity: SCREW OS on an Ubuntu 24.04 base. ID/VERSION_ID/UBUNTU_CODENAME stay Ubuntu's on purpose
   # (apt, Wine and third-party .deb tooling key off them); every key is written exactly once.

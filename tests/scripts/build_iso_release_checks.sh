@@ -7,7 +7,8 @@ ROOT="$(dirname "$(dirname "$(dirname "$S")")")"; [ -d "$ROOT/config" ] || ROOT=
 T="$ROOT/config/rootfs/usr/share/plymouth/themes/screw"
 for f in screw.plymouth screw.script mark.png wordmark.png bar-bg.png bar-fill.png; do [ -s "$T/$f" ] || { echo "FAIL: boot splash file $f missing"; fail=1; }; done
 grep -q '^ModuleName=script' "$T/screw.plymouth" || { echo "FAIL: splash theme module"; fail=1; }
-grep -q 'plymouth-set-default-theme screw' "$S" || { echo "FAIL: build does not select the screw splash theme before update-initramfs"; fail=1; }
+grep -q 'update-alternatives --set default.plymouth /usr/share/plymouth/themes/screw/screw.plymouth' "$S" || { echo "FAIL: build does not select the screw splash theme (default.plymouth alternative) before update-initramfs"; fail=1; }
+grep -q "^Theme=screw" "$ROOT/config/rootfs/etc/plymouth/plymouthd.conf" || { echo "FAIL: plymouthd.conf must select Theme=screw"; fail=1; }
 grep -qx plymouth "$ROOT/config/packages-iso.list" || { echo "FAIL: plymouth not in packages-iso.list"; fail=1; }
 [ "$(grep -c 'quiet splash' "$ROOT/iso/grub.cfg")" -ge 2 ] || { echo "FAIL: live boot entries lack 'splash'"; fail=1; }
 grep -qx falkon "$ROOT/config/packages-iso.list" && grep -q '^Name=Kry Browse$' "$ROOT/config/rootfs/usr/local/share/applications/org.kde.falkon.desktop" || { echo "FAIL: Kry Browse (falkon + launcher override) missing"; fail=1; }
