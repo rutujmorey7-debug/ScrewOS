@@ -3,6 +3,14 @@
 S="$(cd "$(dirname "$0")/../.." && pwd)/scripts/build-iso.sh"; fail=0
 grep -q 'md5sum.txt' "$S" && grep -q "/md5sum.txt; do" "$S" || { echo "FAIL: md5sum.txt not generated/verified"; fail=1; }
 grep -q 'chmod -x /etc/update-motd.d' "$S" || { echo "FAIL: stock MOTD not disabled"; fail=1; }
+ROOT="$(dirname "$(dirname "$(dirname "$S")")")"; [ -d "$ROOT/config" ] || ROOT="$(cd "$(dirname "$S")/.." && pwd)"
+T="$ROOT/config/rootfs/usr/share/plymouth/themes/screw"
+for f in screw.plymouth screw.script mark.png wordmark.png bar-bg.png bar-fill.png; do [ -s "$T/$f" ] || { echo "FAIL: boot splash file $f missing"; fail=1; }; done
+grep -q '^ModuleName=script' "$T/screw.plymouth" || { echo "FAIL: splash theme module"; fail=1; }
+grep -q 'plymouth-set-default-theme screw' "$S" || { echo "FAIL: build does not select the screw splash theme before update-initramfs"; fail=1; }
+grep -qx plymouth "$ROOT/config/packages-iso.list" || { echo "FAIL: plymouth not in packages-iso.list"; fail=1; }
+[ "$(grep -c 'quiet splash' "$ROOT/iso/grub.cfg")" -ge 2 ] || { echo "FAIL: live boot entries lack 'splash'"; fail=1; }
+grep -qx falkon "$ROOT/config/packages-iso.list" && grep -q '^Name=Kry Browse$' "$ROOT/config/rootfs/usr/local/share/applications/org.kde.falkon.desktop" || { echo "FAIL: Kry Browse (falkon + launcher override) missing"; fail=1; }
 # mksquashfs aborts if SOURCE_DATE_EPOCH is combined with explicit timestamp options.
 grep -vE '^[[:space:]]*#' "$S" | grep -E -- '(-all-time|-mkfs-time)' >/dev/null && { echo "FAIL: mksquashfs timestamp options conflict with SOURCE_DATE_EPOCH"; fail=1; }
 if command -v mksquashfs >/dev/null; then

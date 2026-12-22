@@ -1,6 +1,7 @@
 // Personalization pages: Background, Colors, Themes, Start, Taskbar, Fonts. Each control changes the real desktop theme or
 // shell setting and is saved immediately.
 #include <QColorDialog>
+#include <QFile>
 #include <QFileDialog>
 #include <QFontComboBox>
 #include <QHBoxLayout>
@@ -129,11 +130,20 @@ class ThemesPage : public SettingsPage {
 
 // ---- Background ---------------------------------------------------------------------------------------
 
+struct ScrewWallpaper { const char* label; const char* value; };
+constexpr ScrewWallpaper kScrewWallpapers[] = {
+    {"SCREW Blue", "image:/usr/share/backgrounds/screw/screw-default.jpg"},
+    {"SCREW Aurora", "image:/usr/share/backgrounds/screw/screw-aurora.jpg"},
+    {"SCREW Ember", "image:/usr/share/backgrounds/screw/screw-ember.jpg"},
+    {"SCREW Graphite", "image:/usr/share/backgrounds/screw/screw-graphite.jpg"},
+};
+
 class BackgroundPage : public SettingsPage {
  public:
   explicit BackgroundPage(ShellContext& ctx) : SettingsPage("Background", "The picture or colour behind your windows."), ctx_(ctx) {
     kind_ = new SettingsDropdown(widget());
     kind_->setObjectName("wallpaperKind");
+    for (const auto& w : kScrewWallpapers) kind_->addChoice(w.label, w.value);
     kind_->addChoice("Graphite gradient", "gradient:graphite");
     kind_->addChoice("Aurora gradient", "gradient:aurora");
     kind_->addChoice("Ember gradient", "gradient:ember");
@@ -146,6 +156,10 @@ class BackgroundPage : public SettingsPage {
     connect(kind_, &QComboBox::activated, this, [this] {
       const QString v = kind_->value();
       if (v.startsWith("gradient:")) changeTheme(ctx_, [&](desktop::Theme& t) { t.wallpaper = v.toStdString(); });
+      else if (v.startsWith("image:/")) {
+        if (!QFile::exists(v.mid(6))) SettingsDialog::error(this, "Wallpaper missing", v.mid(6) + " is not installed on this system.");
+        else changeTheme(ctx_, [&](desktop::Theme& t) { t.wallpaper = v.toStdString(); });
+      }
       else choose(v);
       refresh();
     });
@@ -159,7 +173,10 @@ class BackgroundPage : public SettingsPage {
     const std::string w = ctx_.themes().theme().wallpaper;
     QString kind = "solid";
     if (w.rfind("gradient:", 0) == 0) kind = QString::fromStdString(w);
-    else if (w.rfind("image:", 0) == 0) kind = "image";
+    else if (w.rfind("image:", 0) == 0) {
+      kind = "image";
+      for (const auto& sw : kScrewWallpapers) if (QString::fromStdString(w) == sw.value) kind = sw.value;
+    }
     kind_->setValueSilently(kind);
     card_->setDescription("Current: " + QString::fromStdString(w));
   }

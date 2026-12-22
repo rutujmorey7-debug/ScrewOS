@@ -1,0 +1,64 @@
+# SCREW OS boot splash: the screw mark fades in and turns, the wordmark follows, a progress bar fills.
+Window.SetBackgroundTopColor(0.04, 0.06, 0.19);
+Window.SetBackgroundBottomColor(0.10, 0.29, 0.63);
+
+sw = Window.GetWidth();
+sh = Window.GetHeight();
+cx = Window.GetX() + sw / 2;
+
+mark_img = Image("mark.png");
+mark = Sprite();
+mark.SetZ(10);
+
+word_img = Image("wordmark.png");
+word = Sprite(word_img);
+word.SetX(cx - word_img.GetWidth() / 2);
+word.SetY(sh * 0.40 + mark_img.GetHeight() / 2 + 28);
+word.SetOpacity(0);
+
+bg_img = Image("bar-bg.png");
+fill_img = Image("bar-fill.png");
+bar_w = bg_img.GetWidth();
+bar_h = bg_img.GetHeight();
+bar_x = cx - bar_w / 2;
+bar_y = sh * 0.40 + mark_img.GetHeight() / 2 + 28 + word_img.GetHeight() + 36;
+bar_bg = Sprite(bg_img);
+bar_bg.SetX(bar_x);
+bar_bg.SetY(bar_y);
+bar_bg.SetOpacity(0);
+fill = Sprite();
+fill.SetX(bar_x);
+fill.SetY(bar_y);
+fill.SetZ(5);
+
+frame = 0;
+progress_now = 0;
+
+fun refresh_callback() {
+  frame++;
+  t = frame / 50.0;
+  fade = Math.Min(1, t / 1.0);
+  angle = t * 1.2 + Math.Sin(t * 1.6) * 0.30;
+  img = mark_img.Rotate(angle);
+  mark.SetImage(img);
+  mark.SetX(cx - img.GetWidth() / 2);
+  mark.SetY(sh * 0.40 - img.GetHeight() / 2);
+  mark.SetOpacity(fade);
+  word.SetOpacity(Math.Min(1, Math.Max(0, (t - 0.5) / 1.0)));
+  bar_bg.SetOpacity(Math.Min(1, Math.Max(0, (t - 1.0) / 1.0)));
+  # the bar eases toward the real boot progress, and creeps so it never looks frozen
+  target = Math.Max(progress_now, Math.Min(0.92, t / 60.0));
+  shown = Math.Max(0.02, target);
+  fill.SetImage(fill_img.Scale(Math.Max(2, bar_w * shown), bar_h));
+  fill.SetOpacity(bar_bg.GetOpacity());
+}
+Plymouth.SetRefreshFunction(refresh_callback);
+
+fun boot_progress_callback(duration, progress) {
+  progress_now = progress;
+}
+Plymouth.SetBootProgressFunction(boot_progress_callback);
+
+# Passwords/messages are not used in the live session; show nothing rather than a broken default.
+fun message_callback(text) { }
+Plymouth.SetMessageFunction(message_callback);

@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=Kry Browse
+GenericName=Web Browser
+Comment=Browse the web with Kry Browse
+Exec=falkon %U
+Icon=screw-browser
+Terminal=false
+StartupNotify=true
+Categories=Network;WebBrowser;Qt;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/ftp;
+Actions=NewWindow;PrivateBrowsing;
+
+[Desktop Action NewWindow]
+Name=New Window
+Exec=falkon --new-window %U
+
+[Desktop Action PrivateBrowsing]
+Name=Private Browsing
+Exec=falkon --private-browsing %U

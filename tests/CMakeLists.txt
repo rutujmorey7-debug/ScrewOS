@@ -44,6 +44,7 @@ screw_add_unit_test(test_appfs_safe_fs)
 screw_add_unit_test(test_appfs)
 screw_add_unit_test(test_window_manager)
 screw_add_unit_test(test_theme)
+target_compile_definitions(test_theme PRIVATE SCREW_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 screw_add_unit_test(test_system_status)
 
 # Control Center command-line and offscreen smoke tests (no display needed).

@@ -231,7 +231,7 @@ has browser && { stage browser; need_rootfs
   if [ -n "${KRYBROWSE_DEB:-}" ] && [ -f "$KRYBROWSE_DEB" ]; then
     cp "$KRYBROWSE_DEB" "$R/tmp/kry-browse.deb"
     sh_chroot "apt-get install -y -qq /tmp/kry-browse.deb && rm -f /tmp/kry-browse.deb"
-  else echo "    KRYBROWSE_DEB not set: this ISO will NOT contain Kry Browse (see docs/SCREW_KRY_BROWSE.md)"; fi
+  else echo "    KRYBROWSE_DEB not set: Kry Browse is Ubuntu's falkon package presented under the Kry Browse name (docs/SCREW_KRY_BROWSE.md)"; fi
   stage_done browser; }
 
 has configure && { stage configure; need_rootfs
@@ -251,6 +251,8 @@ has configure && { stage configure; need_rootfs
     [ -d /etc/update-motd.d ] && chmod -x /etc/update-motd.d/* 2>/dev/null || true
     echo screwos > /etc/hostname
     cp -a /etc/skel/.bash_profile /home/screw/ && chown -R screw:screw /home/screw
+    # Animated SCREW boot splash: the theme must be selected before the initramfs is rebuilt so it is embedded in it.
+    plymouth-set-default-theme screw
     update-initramfs -u -k all"
   # Identity: SCREW OS on an Ubuntu 24.04 base. ID/VERSION_ID/UBUNTU_CODENAME stay Ubuntu's on purpose
   # (apt, Wine and third-party .deb tooling key off them); every key is written exactly once.

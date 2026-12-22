@@ -12,6 +12,10 @@ on:
         description: "Release tag"
         required: true
         default: "v0.8"
+      publish:
+        description: "Create/update the GitHub release (false = build only; the ISO stays an artifact for 14 days)"
+        type: boolean
+        default: true
 
 concurrency:
   group: build-iso-${{ github.ref }}
@@ -109,6 +113,7 @@ jobs:
 
   release:
     needs: build
+    if: github.event_name == 'push' || github.event.inputs.publish == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: write   # create the release and upload assets

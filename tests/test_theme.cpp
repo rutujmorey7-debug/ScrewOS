@@ -1,3 +1,4 @@
+#include <cstdio>
 #include "screw/desktop/theme.h"
 #include "test_framework.h"
 
@@ -145,5 +146,23 @@ SCREW_TEST(theme_wallpaperParsing) {
     const auto w = parseWallpaper(bad, &err);
     CHECK(!err.empty());
     CHECK(w.kind == WallpaperSpec::Kind::Gradient);  // a safe fallback is always returned
+  }
+}
+
+// The default wallpaper must be a valid image spec that points at a picture shipped in the ISO overlay.
+SCREW_TEST(theme_defaultWallpaperIsShippedPicture) {
+  std::string err;
+  const auto w = parseWallpaper(Theme{}.wallpaper, &err);
+  CHECK(err.empty());
+  CHECK(w.kind == WallpaperSpec::Kind::Image);
+  const std::string prefix = "/usr/share/backgrounds/screw/";
+  CHECK(w.value.rfind(prefix, 0) == 0);
+  const std::string file = std::string(SCREW_SOURCE_DIR) + "/config/rootfs" + w.value;
+  std::FILE* f = std::fopen(file.c_str(), "rb");
+  CHECK(f != nullptr);
+  if (f) {
+    unsigned char sig[2] = {0, 0};
+    CHECK(std::fread(sig, 1, 2, f) == 2 && sig[0] == 0xFF && sig[1] == 0xD8);  // JPEG
+    std::fclose(f);
   }
 }
