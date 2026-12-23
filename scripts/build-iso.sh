@@ -214,7 +214,7 @@ has compile && { stage compile
 has install && { stage install; need_rootfs
   [ -f "$ROOT/build/iso-release/build.ninja" ] || die "no release build found: run the 'compile' stage first"
   DESTDIR="$R" cmake --install "$ROOT/build/iso-release" --strip >/dev/null
-  cp -a "$ROOT/config/rootfs/." "$R/"
+  cp -a --remove-destination "$ROOT/config/rootfs/." "$R/"   # --remove-destination: never write through an existing symlink in the rootfs
   chmod 0755 "$R"/usr/sbin/screw-install "$R"/usr/sbin/screw-install-model "$R"/usr/lib/screw/tty1-login
   stage_done install; }
 
