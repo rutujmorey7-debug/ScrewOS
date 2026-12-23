@@ -8,7 +8,8 @@ cx = Window.GetX() + sw / 2;
 
 # Full-screen gradient drawn as a sprite (the plugin's own background colours are not repainted behind transparent sprites).
 bg_src = Image("background.png");
-bg = Sprite(bg_src.Scale(sw, sh));
+bg_full = bg_src.Scale(sw, sh);
+bg = Sprite(bg_full);
 bg.SetX(Window.GetX());
 bg.SetY(Window.GetY());
 bg.SetZ(1);  # above the plugin background plane, below everything else
@@ -46,6 +47,9 @@ progress_now = 0;
 fun refresh_callback() {
   frame++;
   t = frame / 50.0;
+  # Repaint the whole screen a few times early on and then occasionally: on some display drivers (e.g. QEMU/bochs) only the
+  # animated regions are redrawn after the mode is set, which left the rest of the screen black.
+  if ((frame < 300 && frame % 6 == 1) || frame % 100 == 1) bg.SetImage(bg_full);
   fade = Math.Min(1, t / 1.0);
   angle = t * 1.2 + Math.Sin(t * 1.6) * 0.30;
   img = mark_img.Rotate(angle);
