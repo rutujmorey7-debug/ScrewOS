@@ -3,7 +3,7 @@ Type=Application
 Name=Kry Browse
 GenericName=Web Browser
 Comment=Browse the web with Kry Browse
-Exec=falkon %U
+Exec=kry-browse %U
 Icon=screw-browser
 Terminal=false
 X-Screw-StartMenu=true
@@ -14,8 +14,8 @@ Actions=NewWindow;PrivateBrowsing;
 
 [Desktop Action NewWindow]
 Name=New Window
-Exec=falkon --new-window %U
+Exec=kry-browse --new-window %U
 
 [Desktop Action PrivateBrowsing]
 Name=Private Browsing
-Exec=falkon --private-browsing %U
+Exec=kry-browse --private-browsing %U

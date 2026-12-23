@@ -11,7 +11,7 @@ bg_src = Image("background.png");
 bg = Sprite(bg_src.Scale(sw, sh));
 bg.SetX(Window.GetX());
 bg.SetY(Window.GetY());
-bg.SetZ(-100);
+bg.SetZ(1);  # above the plugin background plane, below everything else
 
 mark_img = Image("mark.png");
 mark = Sprite();
@@ -21,6 +21,7 @@ word_img = Image("wordmark.png");
 word = Sprite(word_img);
 word.SetX(cx - word_img.GetWidth() / 2);
 word.SetY(sh * 0.40 + mark_img.GetHeight() / 2 + 28);
+word.SetZ(10);
 word.SetOpacity(0);
 
 bg_img = Image("bar-bg.png");
@@ -32,11 +33,12 @@ bar_y = sh * 0.40 + mark_img.GetHeight() / 2 + 28 + word_img.GetHeight() + 36;
 bar_bg = Sprite(bg_img);
 bar_bg.SetX(bar_x);
 bar_bg.SetY(bar_y);
+bar_bg.SetZ(10);
 bar_bg.SetOpacity(0);
 fill = Sprite();
 fill.SetX(bar_x);
 fill.SetY(bar_y);
-fill.SetZ(5);
+fill.SetZ(11);
 
 frame = 0;
 progress_now = 0;

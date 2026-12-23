@@ -56,6 +56,7 @@ xdg-utils
 plymouth
 # Kry Browse: Ubuntu's Falkon (Qt5 WebEngine), presented as Kry Browse by usr/local/share/applications/org.kde.falkon.desktop
 falkon
+qtwayland5
 libqt6core6
 fonts-dejavu-core
 xkb-data

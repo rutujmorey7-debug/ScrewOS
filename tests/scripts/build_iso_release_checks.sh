@@ -12,6 +12,13 @@ grep -q "^Theme=screw" "$ROOT/config/rootfs/etc/plymouth/plymouthd.conf" || { ec
 grep -qx plymouth "$ROOT/config/packages-iso.list" || { echo "FAIL: plymouth not in packages-iso.list"; fail=1; }
 [ "$(grep -c 'quiet splash' "$ROOT/iso/grub.cfg")" -ge 2 ] || { echo "FAIL: live boot entries lack 'splash'"; fail=1; }
 grep -qx falkon "$ROOT/config/packages-iso.list" && grep -q '^Name=Kry Browse$' "$ROOT/config/rootfs/usr/local/share/applications/org.kde.falkon.desktop" || { echo "FAIL: Kry Browse (falkon + launcher override) missing"; fail=1; }
+# Kry Browse wrapper: must pick wayland+xcb for Qt5 and disable the GPU process when there is no render node.
+W="$ROOT/config/rootfs/usr/local/bin/kry-browse"; wt="$(mktemp -d)"; printf '#!/bin/sh\necho "P=$QT_QPA_PLATFORM F=${QTWEBENGINE_CHROMIUM_FLAGS:-none} A=$*"\n' > "$wt/falkon"; chmod +x "$wt/falkon"; mkdir -p "$wt/gpu"; touch "$wt/gpu/renderD128"
+[ -x "$W" ] || { echo "FAIL: kry-browse wrapper missing or not executable"; fail=1; }
+[ "$(QT_QPA_PLATFORM=wayland SCREW_DRI_DIR="$wt/none" SCREW_FALKON="$wt/falkon" sh "$W" x)" = "P=wayland;xcb F= --disable-gpu A=x" ] || { echo "FAIL: kry-browse (no GPU)"; fail=1; }
+[ "$(QT_QPA_PLATFORM=wayland SCREW_DRI_DIR="$wt/gpu" SCREW_FALKON="$wt/falkon" sh "$W")" = "P=wayland;xcb F=none A=" ] || { echo "FAIL: kry-browse (GPU)"; fail=1; }
+grep -qx qtwayland5 "$ROOT/config/packages-iso.list" || { echo "FAIL: qtwayland5 missing (Qt5 browser needs it on Wayland)"; fail=1; }
+rm -rf "$wt"
 # mksquashfs aborts if SOURCE_DATE_EPOCH is combined with explicit timestamp options.
 grep -vE '^[[:space:]]*#' "$S" | grep -E -- '(-all-time|-mkfs-time)' >/dev/null && { echo "FAIL: mksquashfs timestamp options conflict with SOURCE_DATE_EPOCH"; fail=1; }
 if command -v mksquashfs >/dev/null; then

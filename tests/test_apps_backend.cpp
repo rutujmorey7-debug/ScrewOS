@@ -312,6 +312,6 @@ SCREW_TEST(shipped_kry_browse_launcher_is_start_menu_app) {
   AppEntry e;
   CHECK(parseDesktopFile(dir + "/org.kde.falkon.desktop", &e));
   CHECK(e.name == "Kry Browse" && e.startMenu && !e.noDisplay && !e.terminal);
-  CHECK(execArgv(e.exec).value(0) == "falkon");
+  CHECK(execArgv(e.exec).value(0) == "kry-browse");
   CHECK(e.mimeTypes.contains("x-scheme-handler/https"));
 }
