@@ -31,6 +31,7 @@ class StartMenu : public Flyout {
     QString id;
     QString name;
     QString glyph;
+    QString logo;  ///< Icon key for the bundled artwork; empty = use the id.
   };
 
   StartMenu(ShellContext& context, QWidget* shell);

@@ -61,6 +61,9 @@ SCREW_TEST(desktop_files_are_parsed_and_scanned) {
   AppEntry e;
   CHECK(parseDesktopFile(t.path() + "/sys/firefox.desktop", &e));
   CHECK(e.id == "firefox.desktop" && e.name == "Firefox" && e.icon == "firefox" && e.mimeTypes.contains("x-scheme-handler/http") && e.categories.contains("WebBrowser"));
+  CHECK(!e.startMenu);
+  write(t.path() + "/sys/sm.desktop", desktop("Sm", "sm %U", "X-Screw-StartMenu=true\n"));
+  CHECK(parseDesktopFile(t.path() + "/sys/sm.desktop", &e) && e.startMenu);
   CHECK(!parseDesktopFile(t.path() + "/sys/notapp.desktop", &e));
   CHECK(!parseDesktopFile(t.path() + "/sys/noexec.desktop", &e));
   CHECK(!parseDesktopFile(t.path() + "/sys/missing.desktop", &e));
@@ -301,4 +304,14 @@ SCREW_TEST(uninstaller_runs_tools_and_reports_failures) {
   AppUninstaller missing;
   qputenv("PATH", oldPath);
   CHECK(!missing.canRemove() && !missing.canPlan() && missing.missingToolReason().contains("apt-get"));
+}
+
+// The Kry Browse launcher shipped in the ISO must be offered in the Start menu and start the browser.
+SCREW_TEST(shipped_kry_browse_launcher_is_start_menu_app) {
+  const QString dir = QString(SCREW_SOURCE_DIR) + "/config/rootfs/usr/local/share/applications";
+  AppEntry e;
+  CHECK(parseDesktopFile(dir + "/org.kde.falkon.desktop", &e));
+  CHECK(e.name == "Kry Browse" && e.startMenu && !e.noDisplay && !e.terminal);
+  CHECK(execArgv(e.exec).value(0) == "falkon");
+  CHECK(e.mimeTypes.contains("x-scheme-handler/https"));
 }

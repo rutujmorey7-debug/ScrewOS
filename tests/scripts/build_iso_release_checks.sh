@@ -5,7 +5,7 @@ grep -q 'md5sum.txt' "$S" && grep -q "/md5sum.txt; do" "$S" || { echo "FAIL: md5
 grep -q 'chmod -x /etc/update-motd.d' "$S" || { echo "FAIL: stock MOTD not disabled"; fail=1; }
 ROOT="$(dirname "$(dirname "$(dirname "$S")")")"; [ -d "$ROOT/config" ] || ROOT="$(cd "$(dirname "$S")/.." && pwd)"
 T="$ROOT/config/rootfs/usr/share/plymouth/themes/screw"
-for f in screw.plymouth screw.script mark.png wordmark.png bar-bg.png bar-fill.png; do [ -s "$T/$f" ] || { echo "FAIL: boot splash file $f missing"; fail=1; }; done
+for f in screw.plymouth screw.script background.png mark.png wordmark.png bar-bg.png bar-fill.png; do [ -s "$T/$f" ] || { echo "FAIL: boot splash file $f missing"; fail=1; }; done
 grep -q '^ModuleName=script' "$T/screw.plymouth" || { echo "FAIL: splash theme module"; fail=1; }
 grep -q 'update-alternatives --set default.plymouth /usr/share/plymouth/themes/screw/screw.plymouth' "$S" || { echo "FAIL: build does not select the screw splash theme (default.plymouth alternative) before update-initramfs"; fail=1; }
 grep -q "^Theme=screw" "$ROOT/config/rootfs/etc/plymouth/plymouthd.conf" || { echo "FAIL: plymouthd.conf must select Theme=screw"; fail=1; }

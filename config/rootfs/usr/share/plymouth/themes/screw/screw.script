@@ -6,6 +6,13 @@ sw = Window.GetWidth();
 sh = Window.GetHeight();
 cx = Window.GetX() + sw / 2;
 
+# Full-screen gradient drawn as a sprite (the plugin's own background colours are not repainted behind transparent sprites).
+bg_src = Image("background.png");
+bg = Sprite(bg_src.Scale(sw, sh));
+bg.SetX(Window.GetX());
+bg.SetY(Window.GetY());
+bg.SetZ(-100);
+
 mark_img = Image("mark.png");
 mark = Sprite();
 mark.SetZ(10);

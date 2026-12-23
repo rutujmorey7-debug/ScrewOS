@@ -1,4 +1,5 @@
 #include "shell_window.h"
+#include "settings/app_entries.h"
 #include "window_placement.h"
 #include "sound_player.h"
 
@@ -649,6 +650,17 @@ void ShellWindow::showBarMenu(const QPoint& globalPos) {
 // ---- external apps, notifications, shortcuts ------------------------------------------------------
 
 void ShellWindow::launchExternal(const QString& appId) {
+  if (appId.startsWith("desktop:")) {  // a system program listed through its .desktop launcher
+    const QString file = appId.mid(8);
+    for (const auto& app : settings::scanApplications(settings::defaultApplicationDirs(), settings::userApplicationsDir())) {
+      if (app.id != file) continue;
+      const QStringList argv = settings::execArgv(app.exec);
+      if (argv.isEmpty() || !QProcess::startDetached(argv.first(), argv.mid(1))) showNotification("Cannot start " + app.name, argv.value(0));
+      return;
+    }
+    showNotification("Cannot open application", file + " is not installed.");
+    return;
+  }
   auto* fs = ctx_.appfs();
   if (fs == nullptr || !fs->app_exists(appId.toStdString())) {
     showNotification("Cannot open application", appId + " is not installed.");

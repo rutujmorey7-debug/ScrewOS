@@ -52,6 +52,7 @@ bool parseDesktopFile(const QString& path, AppEntry* out) {
     else if (key == "NoDisplay") e.noDisplay = truthy(val);
     else if (key == "Hidden") e.hidden = truthy(val);
     else if (key == "Terminal") e.terminal = truthy(val);
+    else if (key == "X-Screw-StartMenu") e.startMenu = truthy(val);
   }
   if (!isApp || e.name.isEmpty() || e.exec.isEmpty()) return false;
   *out = e;

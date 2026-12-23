@@ -6,6 +6,7 @@ Comment=Browse the web with Kry Browse
 Exec=falkon %U
 Icon=screw-browser
 Terminal=false
+X-Screw-StartMenu=true
 StartupNotify=true
 Categories=Network;WebBrowser;Qt;
 MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/ftp;
