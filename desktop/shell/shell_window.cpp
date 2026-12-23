@@ -12,6 +12,7 @@
 #include <QApplication>
 #include <QLabel>
 #include <QMenu>
+#include <QPainter>
 #include <QMessageBox>
 #include <QProcess>
 #include <QResizeEvent>
@@ -32,6 +33,8 @@
 #include "notification_center.h"
 #include "notification_model.h"
 #include "start_menu.h"
+#include "flyout.h"
+#include "motion_fx.h"
 #include "taskbar.h"
 #include "task_view.h"
 #include <QPropertyAnimation>
@@ -79,6 +82,7 @@ class ShellDesktopHost : public DesktopHost {
 
 
 ShellWindow::ShellWindow(ShellContext& context, QWidget* parent) : QWidget(parent), ctx_(context) {
+  Flyout::setMotionProvider([&context](double ms) { return context.themes().animationMs(ms); });
   applyChromeTheme();  // light or dark chrome must be known before any shell widget builds its style sheet
   setObjectName("shellWindow");
   desktop_ = new DesktopView(ctx_, this);
@@ -278,6 +282,26 @@ void ShellWindow::pollAutoHide() {
     a->start(QAbstractAnimation::DeleteWhenStopped);
   }
   taskbar_->raise();
+}
+
+namespace {
+/// Opaque black cover that is removed when its fade ends.
+class Curtain : public QWidget {
+ public:
+  explicit Curtain(QWidget* parent) : QWidget(parent) { setAttribute(Qt::WA_TransparentForMouseEvents); }
+ protected:
+  void paintEvent(QPaintEvent*) override { QPainter(this).fillRect(rect(), Qt::black); }
+};
+}  // namespace
+
+void ShellWindow::playStartupFade() {
+  const int ms = ctx_.themes().animationMs(900);
+  if (ms <= 0) return;
+  auto* curtain = new Curtain(this);
+  curtain->setGeometry(rect());
+  curtain->show();
+  curtain->raise();
+  fx::fadeOut(curtain, ms, [curtain] { curtain->hide(); curtain->deleteLater(); });
 }
 
 void ShellWindow::resizeEvent(QResizeEvent*) { relayout(); }

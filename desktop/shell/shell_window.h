@@ -40,6 +40,9 @@ class ShellWindow : public QWidget {
  public:
   explicit ShellWindow(ShellContext& context, QWidget* parent = nullptr);
 
+  /// Fades the desktop in from black (the login-to-desktop transition). No-op when animations are off. Call once after show().
+  void playStartupFade();
+
   /// Opens a built-in app in a new frame (or focuses it if it is single-instance and already open).
   /// Installed ScrewAppFS apps are started as separate processes and return kNoWindow.
   desktop::WindowId openApp(const QString& appId, const QString& argument = {});

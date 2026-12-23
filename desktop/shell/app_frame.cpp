@@ -1,5 +1,7 @@
 #include "app_frame.h"
 
+#include "motion_fx.h"
+
 #include <QBitmap>
 #include <QGraphicsDropShadowEffect>
 #include <QMouseEvent>
@@ -313,13 +315,17 @@ void AppFrame::syncFromModel() {
   }
   setGeometry(toQ(w->geometry));
   layoutContent();
+  const bool wasHidden = !isVisible();
   show();
   update();
+  if (wasHidden) fx::fadeIn(this, ctx_.themes().animationMs(140));
 }
 
 void AppFrame::closeAndDelete() {
-  hide();
-  deleteLater();
+  fx::fadeOut(this, ctx_.themes().animationMs(120), [this] {
+    hide();
+    deleteLater();
+  });
 }
 
 }  // namespace screw::shell
