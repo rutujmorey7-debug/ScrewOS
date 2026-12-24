@@ -5,6 +5,8 @@
 #include <QBitmap>
 #include <QGraphicsDropShadowEffect>
 #include <QMouseEvent>
+#include <QPointer>
+#include <QPropertyAnimation>
 #include <QPainter>
 #include <QPainterPath>
 
@@ -305,15 +307,42 @@ void AppFrame::mouseDoubleClickEvent(QMouseEvent* e) {
   }
 }
 
-void AppFrame::syncFromModel() {
+void AppFrame::syncFromModel(bool animate) {
   const desktop::Window* w = ctx_.windows().find(id_);
   if (w == nullptr) return;
   const bool shouldShow = w->state != desktop::WindowState::Minimized && w->workspace == ctx_.windows().currentWorkspace();
   if (!shouldShow) {
+    const int ms = animate ? ctx_.themes().animationMs(140) : 0;
+    if (ms > 0 && isVisible()) {
+      QPointer<AppFrame> self(this);
+      fx::fadeOut(this, ms, [self] {
+        if (!self) return;
+        self->setGraphicsEffect(nullptr);
+        // Only hide if the model still wants it minimized (the user may have restored it during the fade).
+        const desktop::Window* m = self->ctx_.windows().find(self->id_);
+        if (m != nullptr && (m->state == desktop::WindowState::Minimized || m->workspace != self->ctx_.windows().currentWorkspace())) self->hide();
+        else self->syncFromModel();
+      });
+      return;
+    }
     hide();
     return;
   }
-  setGeometry(toQ(w->geometry));
+  const QRect target = toQ(w->geometry);
+  const int moveMs = animate && isVisible() && geometry() != target ? ctx_.themes().animationMs(180) : 0;
+  if (moveMs > 0) {
+    if (geomAnim_ != nullptr) geomAnim_->stop();
+    geomAnim_ = new QPropertyAnimation(this, "geometry", this);
+    geomAnim_->setDuration(moveMs);
+    geomAnim_->setEasingCurve(QEasingCurve::OutCubic);
+    geomAnim_->setStartValue(geometry());
+    geomAnim_->setEndValue(target);
+    geomAnim_->start(QAbstractAnimation::DeleteWhenStopped);
+    return;
+  }
+  if (geomAnim_ != nullptr) geomAnim_->stop();
+  setGraphicsEffect(nullptr);
+  setGeometry(target);
   layoutContent();
   const bool wasHidden = !isVisible();
   show();

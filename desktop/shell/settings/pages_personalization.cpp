@@ -135,6 +135,8 @@ constexpr ScrewWallpaper kScrewWallpapers[] = {
     {"SCREW Blue", "image:/usr/share/backgrounds/screw/screw-default.jpg"},
     {"SCREW Aurora", "image:/usr/share/backgrounds/screw/screw-aurora.jpg"},
     {"SCREW Ember", "image:/usr/share/backgrounds/screw/screw-ember.jpg"},
+    {"SCREW Violet", "image:/usr/share/backgrounds/screw/screw-violet.jpg"},
+    {"SCREW Forest", "image:/usr/share/backgrounds/screw/screw-forest.jpg"},
     {"SCREW Graphite", "image:/usr/share/backgrounds/screw/screw-graphite.jpg"},
 };
 

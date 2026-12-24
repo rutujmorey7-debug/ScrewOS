@@ -21,6 +21,10 @@ grep -qx qtwayland5 "$ROOT/config/packages-iso.list" || { echo "FAIL: qtwayland5
 rm -rf "$wt"
 grep -q 'bg.SetImage(bg_full)' "$T/screw.script" || { echo "FAIL: splash must repaint its full-screen background"; fail=1; }
 grep -q 'cp -a --remove-destination "$ROOT/config/rootfs/."' "$S" || { echo "FAIL: overlay copy must not write through existing symlinks"; fail=1; }
+# Every wallpaper offered in Settings must ship in the image.
+for f in $(grep -oE 'backgrounds/screw/screw-[a-z]+\.jpg' "$ROOT/desktop/shell/settings/pages_personalization.cpp" | sort -u); do
+  [ -s "$ROOT/config/rootfs/usr/share/$f" ] || { echo "FAIL: wallpaper $f offered in Settings but not shipped"; fail=1; }
+done
 # mksquashfs aborts if SOURCE_DATE_EPOCH is combined with explicit timestamp options.
 grep -vE '^[[:space:]]*#' "$S" | grep -E -- '(-all-time|-mkfs-time)' >/dev/null && { echo "FAIL: mksquashfs timestamp options conflict with SOURCE_DATE_EPOCH"; fail=1; }
 if command -v mksquashfs >/dev/null; then

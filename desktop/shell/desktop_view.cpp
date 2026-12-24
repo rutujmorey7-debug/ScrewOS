@@ -199,7 +199,7 @@ void DesktopView::contextMenuEvent(QContextMenuEvent* e) {
   menu.addAction("Refresh", this, [this] { reloadIcons(); });
   menu.addSeparator();
   auto* wall = menu.addMenu("Wallpaper");
-  for (const char* n : {"Blue", "Aurora", "Ember", "Graphite"}) {
+  for (const char* n : {"Blue", "Aurora", "Ember", "Violet", "Forest", "Graphite"}) {
     const QString f = QString("/usr/share/backgrounds/screw/screw-%1.jpg").arg(QString(n).toLower() == "blue" ? "default" : QString(n).toLower());
     if (!QFile::exists(f)) continue;  // only offer pictures that are installed
     wall->addAction(QString("SCREW ") + n, this, [this, f] {

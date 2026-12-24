@@ -413,7 +413,11 @@ void ShellWindow::onWindowEvent(const WindowEvent& e) {
       break;
     }
     case WindowEvent::GeometryChanged:
-    case WindowEvent::StateChanged:
+    case WindowEvent::StateChanged: {
+      if (AppFrame* f = frameFor(e.id)) f->syncFromModel(true);
+      taskbar_->refresh();
+      break;
+    }
     case WindowEvent::TitleChanged:
     case WindowEvent::WorkspaceChanged: {
       if (AppFrame* f = frameFor(e.id)) f->syncFromModel();
