@@ -2,6 +2,7 @@
 
 #include <QElapsedTimer>
 #include <QWidget>
+#include <functional>
 
 namespace screw::shell {
 
@@ -20,6 +21,8 @@ class Flyout : public QWidget {
   /// 2 = centred on the parent window (the Start menu).
   void openNear(const QRect& anchor, int align, bool below);
   void close();
+  /// Supplies the open-animation length (ms, 0 = none) from the desktop's Motion setting; set once by the shell.
+  static void setMotionProvider(std::function<int(double)> provider);
   /// True for a moment after the panel was closed by an outside click: the opener uses it so clicking its own button
   /// toggles the panel instead of closing and instantly reopening it.
   bool justClosed() const { return sinceClosed_.isValid() && sinceClosed_.elapsed() < 300; }

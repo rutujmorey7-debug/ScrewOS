@@ -155,12 +155,16 @@ void DesktopView::paintEvent(QPaintEvent*) {
     if (path != imagePath_) {
       imagePath_ = path;
       image_ = QPixmap(path);
+      scaledFor_ = QSize();
     }
     if (image_.isNull()) {
       p.fillRect(rect(), QColor("#3A6EA5"));  // unreadable image: show the default colour, not black
     } else {
-      const QPixmap scaled = image_.scaled(size(), Qt::KeepAspectRatioByExpanding, Qt::FastTransformation);
-      p.drawPixmap((width() - scaled.width()) / 2, (height() - scaled.height()) / 2, scaled);
+      if (scaledFor_ != size()) {  // smooth scaling once per size, not on every repaint
+        scaled_ = image_.scaled(size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        scaledFor_ = size();
+      }
+      p.drawPixmap((width() - scaled_.width()) / 2, (height() - scaled_.height()) / 2, scaled_);
     }
   } else {
     // Static subtle vertical gradients (legacy names from older settings files).
@@ -195,6 +199,16 @@ void DesktopView::contextMenuEvent(QContextMenuEvent* e) {
   menu.addAction("Refresh", this, [this] { reloadIcons(); });
   menu.addSeparator();
   auto* wall = menu.addMenu("Wallpaper");
+  for (const char* n : {"Blue", "Aurora", "Ember", "Violet", "Forest", "Graphite"}) {
+    const QString f = QString("/usr/share/backgrounds/screw/screw-%1.jpg").arg(QString(n).toLower() == "blue" ? "default" : QString(n).toLower());
+    if (!QFile::exists(f)) continue;  // only offer pictures that are installed
+    wall->addAction(QString("SCREW ") + n, this, [this, f] {
+      desktop::Theme t = ctx_.themes().theme();
+      t.wallpaper = "image:" + f.toStdString();
+      ctx_.themes().setTheme(t);
+    });
+  }
+  wall->addSeparator();
   struct Swatch { const char* name; const char* color; };
   for (const Swatch& s : {Swatch{"Classic blue", "#3A6EA5"}, Swatch{"Teal", "#008080"}, Swatch{"Grey", "#808080"}, Swatch{"Dark blue", "#1E2A38"}, Swatch{"Black", "#000000"}}) {
     wall->addAction(s.name, this, [this, s] {

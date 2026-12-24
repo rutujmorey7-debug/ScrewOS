@@ -3,6 +3,28 @@
 S="$(cd "$(dirname "$0")/../.." && pwd)/scripts/build-iso.sh"; fail=0
 grep -q 'md5sum.txt' "$S" && grep -q "/md5sum.txt; do" "$S" || { echo "FAIL: md5sum.txt not generated/verified"; fail=1; }
 grep -q 'chmod -x /etc/update-motd.d' "$S" || { echo "FAIL: stock MOTD not disabled"; fail=1; }
+ROOT="$(dirname "$(dirname "$(dirname "$S")")")"; [ -d "$ROOT/config" ] || ROOT="$(cd "$(dirname "$S")/.." && pwd)"
+T="$ROOT/config/rootfs/usr/share/plymouth/themes/screw"
+for f in screw.plymouth screw.script background.png mark.png wordmark.png bar-bg.png bar-fill.png; do [ -s "$T/$f" ] || { echo "FAIL: boot splash file $f missing"; fail=1; }; done
+grep -q '^ModuleName=script' "$T/screw.plymouth" || { echo "FAIL: splash theme module"; fail=1; }
+grep -q 'update-alternatives --set default.plymouth /usr/share/plymouth/themes/screw/screw.plymouth' "$S" || { echo "FAIL: build does not select the screw splash theme (default.plymouth alternative) before update-initramfs"; fail=1; }
+grep -q "^Theme=screw" "$ROOT/config/rootfs/etc/plymouth/plymouthd.conf" || { echo "FAIL: plymouthd.conf must select Theme=screw"; fail=1; }
+grep -qx plymouth "$ROOT/config/packages-iso.list" || { echo "FAIL: plymouth not in packages-iso.list"; fail=1; }
+[ "$(grep -c 'quiet splash' "$ROOT/iso/grub.cfg")" -ge 2 ] || { echo "FAIL: live boot entries lack 'splash'"; fail=1; }
+grep -qx falkon "$ROOT/config/packages-iso.list" && grep -q '^Name=Kry Browse$' "$ROOT/config/rootfs/usr/local/share/applications/org.kde.falkon.desktop" || { echo "FAIL: Kry Browse (falkon + launcher override) missing"; fail=1; }
+# Kry Browse wrapper: must pick wayland+xcb for Qt5 and disable the GPU process when there is no render node.
+W="$ROOT/config/rootfs/usr/local/bin/kry-browse"; wt="$(mktemp -d)"; printf '#!/bin/sh\necho "P=$QT_QPA_PLATFORM F=${QTWEBENGINE_CHROMIUM_FLAGS:-none} A=$*"\n' > "$wt/falkon"; chmod +x "$wt/falkon"; mkdir -p "$wt/gpu"; touch "$wt/gpu/renderD128"
+[ -x "$W" ] || { echo "FAIL: kry-browse wrapper missing or not executable"; fail=1; }
+[ "$(QT_QPA_PLATFORM=wayland SCREW_DRI_DIR="$wt/none" SCREW_FALKON="$wt/falkon" sh "$W" x)" = "P=wayland;xcb F= --disable-gpu A=x" ] || { echo "FAIL: kry-browse (no GPU)"; fail=1; }
+[ "$(QT_QPA_PLATFORM=wayland SCREW_DRI_DIR="$wt/gpu" SCREW_FALKON="$wt/falkon" sh "$W")" = "P=wayland;xcb F=none A=" ] || { echo "FAIL: kry-browse (GPU)"; fail=1; }
+grep -qx qtwayland5 "$ROOT/config/packages-iso.list" || { echo "FAIL: qtwayland5 missing (Qt5 browser needs it on Wayland)"; fail=1; }
+rm -rf "$wt"
+grep -q 'bg.SetImage(bg_full)' "$T/screw.script" || { echo "FAIL: splash must repaint its full-screen background"; fail=1; }
+grep -q 'cp -a --remove-destination "$ROOT/config/rootfs/."' "$S" || { echo "FAIL: overlay copy must not write through existing symlinks"; fail=1; }
+# Every wallpaper offered in Settings must ship in the image.
+for f in $(grep -oE 'backgrounds/screw/screw-[a-z]+\.jpg' "$ROOT/desktop/shell/settings/pages_personalization.cpp" | sort -u); do
+  [ -s "$ROOT/config/rootfs/usr/share/$f" ] || { echo "FAIL: wallpaper $f offered in Settings but not shipped"; fail=1; }
+done
 # mksquashfs aborts if SOURCE_DATE_EPOCH is combined with explicit timestamp options.
 grep -vE '^[[:space:]]*#' "$S" | grep -E -- '(-all-time|-mkfs-time)' >/dev/null && { echo "FAIL: mksquashfs timestamp options conflict with SOURCE_DATE_EPOCH"; fail=1; }
 if command -v mksquashfs >/dev/null; then

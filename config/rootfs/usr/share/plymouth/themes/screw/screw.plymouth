@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=SCREW OS
+Description=SCREW OS animated boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/screw
+ScriptFile=/usr/share/plymouth/themes/screw/screw.script

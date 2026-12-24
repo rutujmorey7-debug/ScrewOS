@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=Kry Browse
+GenericName=Web Browser
+Comment=Browse the web with Kry Browse
+Exec=kry-browse %U
+Icon=screw-browser
+Terminal=false
+X-Screw-StartMenu=true
+StartupNotify=true
+Categories=Network;WebBrowser;Qt;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/ftp;
+Actions=NewWindow;PrivateBrowsing;
+
+[Desktop Action NewWindow]
+Name=New Window
+Exec=kry-browse --new-window %U
+
+[Desktop Action PrivateBrowsing]
+Name=Private Browsing
+Exec=kry-browse --private-browsing %U

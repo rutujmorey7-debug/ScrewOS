@@ -5,9 +5,19 @@
 #include <QMouseEvent>
 #include <QPainter>
 
+#include "motion_fx.h"
 #include "shell_style.h"
 
 namespace screw::shell {
+
+namespace {
+std::function<int(double)>& motionProvider() {
+  static std::function<int(double)> p;
+  return p;
+}
+}  // namespace
+
+void Flyout::setMotionProvider(std::function<int(double)> provider) { motionProvider() = std::move(provider); }
 
 Flyout::Flyout(QWidget* shell, bool solid) : QWidget(shell), solid_(solid) {
   setAttribute(Qt::WA_StyledBackground, false);
@@ -30,6 +40,7 @@ void Flyout::openNear(const QRect& anchor, int align, bool below) {
   raise();
   show();
   qApp->installEventFilter(this);
+  if (motionProvider()) fx::fadeIn(this, motionProvider()(170));
 }
 
 void Flyout::close() {

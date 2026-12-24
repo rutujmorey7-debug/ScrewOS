@@ -13,6 +13,7 @@ struct AppEntry {
   QString name, comment, exec, icon, tryExec;
   QStringList mimeTypes, categories, onlyShowIn, notShowIn;
   bool noDisplay = false, hidden = false, terminal = false;
+  bool startMenu = false;  ///< X-Screw-StartMenu=true: system app that should also appear in the SCREW Start menu.
   bool userOwned = false;  ///< Lives in the user's own applications folder.
 };
 

@@ -22,6 +22,7 @@
 #include "app_registry.h"
 #include "pinning.h"
 #include "screw/appfs/screw_appfs.h"
+#include "settings/app_entries.h"
 #include "search_engine.h"
 #include "shell_context.h"
 #include "shell_style.h"
@@ -278,15 +279,22 @@ const StartMenu::Entry* StartMenu::entryFor(const QString& id) const {
 
 void StartMenu::loadEntries() {
   entries_.clear();
-  for (const AppDescriptor& a : ctx_.registry().all()) entries_.push_back({a.id, a.name, a.glyph});
+  for (const AppDescriptor& a : ctx_.registry().all()) entries_.push_back({a.id, a.name, a.glyph, {}});
   if (auto* fs = ctx_.appfs()) {
     const auto installed = fs->list_installed_apps();
     if (installed.ok()) {
       for (const auto& info : installed.value) {
         const QString id = QString::fromStdString(info.manifest.id);
-        if (entryFor(id) == nullptr) entries_.push_back({id, QString::fromStdString(info.manifest.name), {}});
+        if (entryFor(id) == nullptr) entries_.push_back({id, QString::fromStdString(info.manifest.name), {}, {}});
       }
     }
+  }
+  // System programs that opt in with X-Screw-StartMenu=true in their launcher (Kry Browse); id "desktop:<file>".
+  for (const auto& app : settings::scanApplications(settings::defaultApplicationDirs(), settings::userApplicationsDir())) {
+    if (!app.startMenu || app.noDisplay || app.hidden || app.terminal) continue;
+    if (settings::execArgv(app.exec).isEmpty()) continue;
+    const QString id = "desktop:" + app.id;
+    if (entryFor(id) == nullptr) entries_.push_back({id, app.name, {}, app.icon});
   }
   std::sort(entries_.begin(), entries_.end(), [](const Entry& a, const Entry& b) { return a.name.toLower() < b.name.toLower(); });
 }
@@ -298,7 +306,7 @@ void StartMenu::rebuildPinned() {
     const Entry* e = entryFor(id);
     if (e == nullptr) continue;
     auto* b = new EntryButton(e->glyph, e->name, true, pinnedHost_);
-    b->setLogo(id);
+    b->setLogo(e->logo.isEmpty() ? id : e->logo);
     b->setObjectName("pin:" + id);
     connect(b, &QAbstractButton::clicked, this, [this, id] { launch(id); });
     connect(b, &QWidget::customContextMenuRequested, this, [this, id, b](const QPoint& p) { entryContextMenu(id, b->mapToGlobal(p)); });
@@ -326,7 +334,7 @@ void StartMenu::rebuildAll() {
       allCol_->addWidget(h);
     }
     auto* b = new EntryButton(e.glyph, e.name, false, allHost_);
-    b->setLogo(e.id);
+    b->setLogo(e.logo.isEmpty() ? e.id : e.logo);
     b->setObjectName("app:" + e.id);
     const QString id = e.id;
     connect(b, &QAbstractButton::clicked, this, [this, id] { launch(id); });
@@ -393,7 +401,8 @@ void StartMenu::renderResults() {
     if (glyph.isEmpty()) glyph = r.category == SearchResult::Category::Command ? ">" : r.isDir ? "D" : r.category == SearchResult::Category::Setting ? "S" : "F";
     auto* b = new EntryButton(glyph, r.title, false, resultsHost_);
     b->setSubtitle(r.subtitle);
-    b->setLogo(r.category == SearchResult::Category::App ? r.id
+    const Entry* le = r.category == SearchResult::Category::App ? entryFor(r.id) : nullptr;
+    b->setLogo(r.category == SearchResult::Category::App ? (le != nullptr && !le->logo.isEmpty() ? le->logo : r.id)
                : r.category == SearchResult::Category::Setting ? QString("settings")
                : r.category == SearchResult::Category::Command ? QString("terminal")
                : appicons::categoryLogo(r.isDir ? "folder" : "file"));

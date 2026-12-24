@@ -116,6 +116,7 @@ int main(int argc, char** argv) {
   } else {
     shell.setWindowFlag(Qt::FramelessWindowHint);
     shell.showFullScreen();
+    if (!smoke && shot.isEmpty()) shell.playStartupFade();
   }
   // Start the apps the user (or the system) listed in the autostart folders. labwc does not do this itself.
   if (!smoke && shot.isEmpty() && !windowed.isValid() && themes.config().getString("startup.run") != "0")

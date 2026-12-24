@@ -42,6 +42,8 @@ class DesktopView : public QWidget {
   desktop::Snap preview_ = desktop::Snap::None;
   QPixmap image_;
   QString imagePath_;
+  QPixmap scaled_;
+  QSize scaledFor_;
 };
 
 }  // namespace screw::shell

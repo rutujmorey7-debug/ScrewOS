@@ -40,7 +40,7 @@ struct Theme {
   bool reducedGraphics = false;
   bool uiSounds = false;
   /// "gradient:ember" | "gradient:aurora" | "gradient:graphite" | "solid:#RRGGBB" | "image:/absolute/path".
-  std::string wallpaper = "solid:#3A6EA5";
+  std::string wallpaper = "image:/usr/share/backgrounds/screw/screw-default.jpg";  ///< Shipped in the ISO; the desktop shows #3A6EA5 if the file is missing.
 };
 
 bool isValidHexColor(const std::string& text) noexcept;

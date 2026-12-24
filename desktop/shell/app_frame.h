@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QPointer>
+#include <QPropertyAnimation>
 #include <QWidget>
 
 #include "screw/desktop/window_manager.h"
@@ -26,7 +28,8 @@ class AppFrame : public QWidget {
   QWidget* content() const noexcept { return content_; }
 
   /// Matches the frame (position, size, visibility) to the window model.
-  void syncFromModel();
+  /// `animate`: slide the frame to its new geometry (maximize/restore/snap) and fade it out when minimized.
+  void syncFromModel(bool animate = false);
   void closeAndDelete();
 
  signals:
@@ -45,6 +48,7 @@ class AppFrame : public QWidget {
   bool eventFilter(QObject*, QEvent*) override;
 
  private:
+  QPointer<QPropertyAnimation> geomAnim_;
   enum class Hit { None, Title, Close, Minimize, Maximize, Resize };
   Hit hitTest(const QPoint& p, unsigned* edges) const;
   int border() const;

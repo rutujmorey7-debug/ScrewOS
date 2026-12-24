@@ -1,4 +1,5 @@
 #include "shell_window.h"
+#include "settings/app_entries.h"
 #include "window_placement.h"
 #include "sound_player.h"
 
@@ -11,6 +12,7 @@
 #include <QApplication>
 #include <QLabel>
 #include <QMenu>
+#include <QPainter>
 #include <QMessageBox>
 #include <QProcess>
 #include <QResizeEvent>
@@ -31,6 +33,8 @@
 #include "notification_center.h"
 #include "notification_model.h"
 #include "start_menu.h"
+#include "flyout.h"
+#include "motion_fx.h"
 #include "taskbar.h"
 #include "task_view.h"
 #include <QPropertyAnimation>
@@ -78,6 +82,7 @@ class ShellDesktopHost : public DesktopHost {
 
 
 ShellWindow::ShellWindow(ShellContext& context, QWidget* parent) : QWidget(parent), ctx_(context) {
+  Flyout::setMotionProvider([&context](double ms) { return context.themes().animationMs(ms); });
   applyChromeTheme();  // light or dark chrome must be known before any shell widget builds its style sheet
   setObjectName("shellWindow");
   desktop_ = new DesktopView(ctx_, this);
@@ -279,6 +284,26 @@ void ShellWindow::pollAutoHide() {
   taskbar_->raise();
 }
 
+namespace {
+/// Opaque black cover that is removed when its fade ends.
+class Curtain : public QWidget {
+ public:
+  explicit Curtain(QWidget* parent) : QWidget(parent) { setAttribute(Qt::WA_TransparentForMouseEvents); }
+ protected:
+  void paintEvent(QPaintEvent*) override { QPainter(this).fillRect(rect(), Qt::black); }
+};
+}  // namespace
+
+void ShellWindow::playStartupFade() {
+  const int ms = ctx_.themes().animationMs(900);
+  if (ms <= 0) return;
+  auto* curtain = new Curtain(this);
+  curtain->setGeometry(rect());
+  curtain->show();
+  curtain->raise();
+  fx::fadeOut(curtain, ms, [curtain] { curtain->hide(); curtain->deleteLater(); });
+}
+
 void ShellWindow::resizeEvent(QResizeEvent*) { relayout(); }
 
 AppFrame* ShellWindow::frameFor(WindowId id) const {
@@ -388,7 +413,11 @@ void ShellWindow::onWindowEvent(const WindowEvent& e) {
       break;
     }
     case WindowEvent::GeometryChanged:
-    case WindowEvent::StateChanged:
+    case WindowEvent::StateChanged: {
+      if (AppFrame* f = frameFor(e.id)) f->syncFromModel(true);
+      taskbar_->refresh();
+      break;
+    }
     case WindowEvent::TitleChanged:
     case WindowEvent::WorkspaceChanged: {
       if (AppFrame* f = frameFor(e.id)) f->syncFromModel();
@@ -649,6 +678,17 @@ void ShellWindow::showBarMenu(const QPoint& globalPos) {
 // ---- external apps, notifications, shortcuts ------------------------------------------------------
 
 void ShellWindow::launchExternal(const QString& appId) {
+  if (appId.startsWith("desktop:")) {  // a system program listed through its .desktop launcher
+    const QString file = appId.mid(8);
+    for (const auto& app : settings::scanApplications(settings::defaultApplicationDirs(), settings::userApplicationsDir())) {
+      if (app.id != file) continue;
+      const QStringList argv = settings::execArgv(app.exec);
+      if (argv.isEmpty() || !QProcess::startDetached(argv.first(), argv.mid(1))) showNotification("Cannot start " + app.name, argv.value(0));
+      return;
+    }
+    showNotification("Cannot open application", file + " is not installed.");
+    return;
+  }
   auto* fs = ctx_.appfs();
   if (fs == nullptr || !fs->app_exists(appId.toStdString())) {
     showNotification("Cannot open application", appId + " is not installed.");
