@@ -1,0 +1,8 @@
+.bar{margin-bottom:18px}.bar input{width:340px}.grow{flex:1}
+h3{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin:26px 4px 8px;font-weight:600}
+.grp{overflow:hidden}
+.it{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--border)}
+.it:first-child{border-top:none}.it:hover{background:var(--surface2)}
+.it .t{flex:1;min-width:0}.it .t a{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.it .t small{color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it time{color:var(--muted);font-size:13px;flex:none}
