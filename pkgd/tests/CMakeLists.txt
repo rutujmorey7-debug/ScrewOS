@@ -1,0 +1,6 @@
+set(CMAKE_AUTOMOC ON)
+add_executable(test_pkg_core test_pkg_core.cpp)
+target_link_libraries(test_pkg_core PRIVATE screw::pkg_core Qt6::Test)
+screw_target_warnings(test_pkg_core)
+add_test(NAME test_pkg_core COMMAND test_pkg_core)
+set_tests_properties(test_pkg_core PROPERTIES TIMEOUT 300)

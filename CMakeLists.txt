@@ -46,6 +46,7 @@ add_subdirectory(desktop/core)
 add_subdirectory(ai)
 add_subdirectory(hello/helper)
 add_subdirectory(admin/helper)
+add_subdirectory(pkgd)
 
 if(SCREW_BUILD_GUI)
   find_package(Qt6 6.2 QUIET COMPONENTS Widgets Test)

@@ -12,3 +12,5 @@ libpolkit-gobject-1-dev
 libsystemd-dev
 qt6-multimedia-dev
 libtag1-dev
+libapt-pkg-dev
+zlib1g-dev

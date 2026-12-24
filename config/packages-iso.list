@@ -30,6 +30,7 @@ fdisk
 rsync
 openssl
 polkitd
+appstream
 pkexec
 lxqt-policykit
 sudo

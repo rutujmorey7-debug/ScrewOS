@@ -1,0 +1,7 @@
+add_subdirectory(core)
+if (SCREW_PKG_CORE_FOUND AND SCREW_BUILD_TESTS)
+  find_package(Qt6 6.2 QUIET COMPONENTS Test)
+  if (Qt6Test_FOUND)
+    add_subdirectory(tests)
+  endif()
+endif()
