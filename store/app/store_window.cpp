@@ -13,6 +13,9 @@
 #include <QVBoxLayout>
 
 #include "pages.h"
+#ifdef SCREW_HAVE_APT_STORE
+#include "pages_apt.h"
+#endif
 #include "screw/appfs/screw_appfs.h"
 
 namespace screw::store_ui {
@@ -124,6 +127,10 @@ void StoreWindow::build() {
     pages_[id] = p;
     stack_->addWidget(p);
   };
+#ifdef SCREW_HAVE_APT_STORE
+  apt_ = new AptPage(ctx_);
+  add("ubuntu", apt_);
+#endif
   add("home", new HomePage(ctx_));
   apps_ = new BrowsePage(ctx_, BrowsePage::Mode::Apps);
   games_ = new BrowsePage(ctx_, BrowsePage::Mode::Games);
@@ -146,6 +153,12 @@ void StoreWindow::build() {
   connect(search_, &QLineEdit::returnPressed, this, [this] {
     const QString q = search_->text().trimmed();
     if (q.isEmpty()) return;
+#ifdef SCREW_HAVE_APT_STORE
+    if (current_ == "ubuntu") {
+      apt_->setQuery(q);
+      return;
+    }
+#endif
     searchPage_->setQuery(q);
     go("search", true);
   });
@@ -162,17 +175,29 @@ void StoreWindow::build() {
     if (auto* p = pages_.value(current_)) p->refresh();
   });
   sc(QKeySequence("Alt+Left"), [this] { ctx_.navigate("back"); });
+  #ifdef SCREW_HAVE_APT_STORE
+  const QStringList quick{"ubuntu", "home", "apps", "games", "categories", "downloads"};
+#else
   const QStringList quick{"home", "apps", "games", "categories", "downloads", "library"};
+#endif
   for (int i = 0; i < quick.size(); ++i) sc(QKeySequence(QString("Ctrl+%1").arg(i + 1)), [this, id = quick[i]] { go(id, true); });
 
   rebuildNav();
   applyTheme();
+#ifdef SCREW_HAVE_APT_STORE
+  go("ubuntu", true);
+#else
   go("home", true);
+#endif
 }
 
 void StoreWindow::rebuildNav() {
   struct Item { QString id; QString label; };
-  QList<Item> items{{"home", "Home"}, {"apps", "Applications"}, {"games", "Games"}, {"categories", "Categories"}, {"downloads", "Downloads"}, {"library", "Library"}};
+  QList<Item> items;
+#ifdef SCREW_HAVE_APT_STORE
+  items.append(Item{"ubuntu", "Ubuntu Apps"});
+#endif
+  items += QList<Item>{{"home", "SCREW Store"}, {"apps", "Applications"}, {"games", "Games"}, {"categories", "Categories"}, {"downloads", "Downloads"}, {"library", "Library"}};
   if (ctx_.signedIn()) items.append(Item{"developer", "Developer portal"});
   if (ctx_.isMod()) items.append(Item{"admin", "Administration"});
   items.append(Item{"settings", "Settings"});
@@ -194,11 +219,14 @@ void StoreWindow::go(const QString& id, bool pushHistory) {
   if (history_.size() > 50) history_.removeFirst();
   current_ = id;
   stack_->setCurrentWidget(p);
+  updateBanner();
   const int row = static_cast<int>(navIds_.indexOf(id));
   QSignalBlocker b(nav_);
   nav_->setCurrentRow(row);  // -1 (no selection) for details/search
   p->onShown();
 }
+
+void StoreWindow::updateBanner() { offline_->setVisible(offlineWanted_ && current_ != "ubuntu"); }
 
 void StoreWindow::showPage(const QString& id) { go(id, true); }
 
@@ -223,12 +251,14 @@ void StoreWindow::connectServer() {
   if (ctx_.cfg.server.isEmpty() || !ctx_.client->setServer(QUrl(ctx_.cfg.server), &why)) {
     offline_->setText(ctx_.cfg.server.isEmpty() ? "No store server is configured. Open Settings and enter the store address to browse and download applications. Applications you already installed still work."
                                                   : "The store address is not usable: " + why);
-    offline_->show();
+    offlineWanted_ = true;
+    updateBanner();
     rebuildNav();
     if (auto* p = pages_.value(current_)) p->refresh();
     return;
   }
-  offline_->hide();
+  offlineWanted_ = false;
+  updateBanner();
   ctx_.client->setToken(token);
   loadUser();
   if (auto* p = pages_.value(current_)) p->refresh();

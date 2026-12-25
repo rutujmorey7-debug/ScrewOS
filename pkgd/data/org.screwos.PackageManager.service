@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=org.screwos.PackageManager
+Exec=/usr/libexec/screw-pkgd
+User=root
+SystemdService=screw-pkgd.service

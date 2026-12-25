@@ -35,4 +35,12 @@ if command -v mksquashfs >/dev/null; then
   SOURCE_DATE_EPOCH=1700000000 mksquashfs "$d" "$d.sq" -comp xz -noappend -quiet >/dev/null 2>&1 || { echo "FAIL: mksquashfs rejects SOURCE_DATE_EPOCH alone"; fail=1; }
   rm -rf "$d" "$d.sq"
 fi
+# Ubuntu APT Play Store backend: the root service, its D-Bus/polkit/systemd files and runtime libraries must ship.
+for f in org.screwos.PackageManager.conf org.screwos.PackageManager.service screw-pkgd.service org.screwos.packagemanager.policy; do [ -s "$ROOT/pkgd/data/$f" ] || { echo "FAIL: pkgd/data/$f missing"; fail=1; }; done
+grep -q '^Exec=/usr/libexec/screw-pkgd$' "$ROOT/pkgd/data/org.screwos.PackageManager.service" || { echo "FAIL: D-Bus activation must start /usr/libexec/screw-pkgd"; fail=1; }
+grep -q '^User=root' "$ROOT/pkgd/data/org.screwos.PackageManager.service" || { echo "FAIL: activation file must name User=root"; fail=1; }
+grep -q 'allow_active>auth_admin_keep' "$ROOT/pkgd/data/org.screwos.packagemanager.policy" && ! grep -q '<allow_any>yes\|<allow_inactive>yes\|<allow_active>yes' "$ROOT/pkgd/data/org.screwos.packagemanager.policy" || { echo "FAIL: polkit action must require administrator authentication"; fail=1; }
+for p in libqt6dbus6 libapt-pkg6.0t64 appstream polkitd; do grep -qx "$p" "$ROOT/config/packages-iso.list" || { echo "FAIL: $p missing from packages-iso.list"; fail=1; }; done
+grep -qx libapt-pkg-dev "$ROOT/config/packages-build.list" || { echo "FAIL: libapt-pkg-dev missing from packages-build.list"; fail=1; }
+if grep -rIl -e 'allow-unauthenticated' -e 'AllowUnauthenticated=true' -e 'force-yes' "$ROOT/pkgd" "$ROOT/store/app" 2>/dev/null | grep -v '/tests/' | grep .; then echo "FAIL: signature checks must never be disabled"; fail=1; fi
 [ $fail = 0 ] && echo PASS; exit $fail

@@ -1,0 +1,18 @@
+# screw_pkg_core: libapt-pkg catalogue + transaction planner (Qt Core only, no GUI).
+find_package(Qt6 6.2 QUIET COMPONENTS Core)
+find_package(ZLIB QUIET)
+find_library(APT_PKG_LIB apt-pkg)
+find_path(APT_PKG_INCLUDE apt-pkg/cachefile.h)
+if (Qt6Core_FOUND AND ZLIB_FOUND AND APT_PKG_LIB AND APT_PKG_INCLUDE)
+  set(CMAKE_AUTOMOC ON)
+  add_library(screw_pkg_core STATIC pkg_types.cpp appstream_index.cpp apt_catalog.cpp
+              pkg_types.h appstream_index.h apt_catalog.h)
+  add_library(screw::pkg_core ALIAS screw_pkg_core)
+  target_include_directories(screw_pkg_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE ${APT_PKG_INCLUDE})
+  target_link_libraries(screw_pkg_core PUBLIC Qt6::Core PRIVATE ${APT_PKG_LIB} ZLIB::ZLIB)
+  set_target_properties(screw_pkg_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+  screw_target_warnings(screw_pkg_core)
+  set(SCREW_PKG_CORE_FOUND TRUE PARENT_SCOPE)
+else()
+  message(STATUS "pkgd: libapt-pkg-dev / zlib / Qt6 Core not found; the APT Play Store backend is skipped")
+endif()

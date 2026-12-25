@@ -30,6 +30,7 @@ fdisk
 rsync
 openssl
 polkitd
+appstream
 pkexec
 lxqt-policykit
 sudo
@@ -60,6 +61,8 @@ libqt6webenginecore6
 libqt6webenginecore6-bin
 libqt6sql6-sqlite
 libqt6core6
+libqt6dbus6
+libapt-pkg6.0t64
 fonts-dejavu-core
 xkb-data
 libgl1-mesa-dri

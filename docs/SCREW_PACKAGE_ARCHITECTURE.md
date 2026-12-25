@@ -57,3 +57,23 @@ Consequences of the rule:
 * Dependency *display* for Store apps is limited to `.screwapp`/OS component ids; apt dependency trees are shown only
   for `.deb` inspection.
 * The helper's apt operations are tested with `--simulate`, not against a live archive transaction in this sandbox.
+
+## Ubuntu APT in the Play Store (`pkgd/`)
+
+The Play Store's first page, **Ubuntu Apps**, is backed by the Ubuntu 24.04 (noble) repositories already configured on the machine. Nothing is mocked: it reads the real APT database and runs the real `apt-get`.
+
+| Part | Runs as | What it does |
+|---|---|---|
+| `pkgd/core` (`screw_pkg_core`) | the user (inside `screw-store`) | libapt-pkg, read-only, no lock. Application list from Ubuntu's AppStream (DEP-11) metadata, search by name/summary, the eight categories, details (version, download/installed size, origin), updates. Computes install/remove/upgrade **plans** in memory (dependencies included) and a SHA-256 of the transaction. |
+| `pkgd/service` (`screw-pkgd`) | root, system D-Bus `org.screwos.PackageManager` | D-Bus-activated, exits after 60 s idle. Validates names, asks polkit (`org.screwos.packagemanager.modify`, `auth_admin_keep`) about the *calling bus name*, recomputes the plan itself and refuses on any hash mismatch, allows one operation at a time (`Busy`), then runs a fixed `apt-get` argv (`install -- name=version`, `remove`, `install --only-upgrade`, `upgrade`, `update`) with a minimal environment. Signature checks are forced on (`AllowUnauthenticated=false`, `AllowInsecureRepositories=false`). Progress comes from `APT::Status-Fd`; every request and result is logged to `/var/log/screw/pkgd.log`. |
+| `pkgd/client` | the user | D-Bus proxy used by the UI (`Started/Progress/Log/Finished` signals). |
+| `store/app/pages_apt.*` | the user | The page: Available / Installed / Updates, category chips, search, details, a confirmation dialog listing every package to be installed, updated or removed, download and install progress, "Refresh package lists", "Update all". |
+
+Safety rules enforced in code (and tested):
+
+* The GUI never runs as root and never builds a command line; the service only accepts `op` from a fixed set, Debian-policy package names and a 64-hex plan hash.
+* Only packages whose candidate comes from an `Origin: Ubuntu` archive (`noble*`, main/restricted/universe/multiverse) can be installed or updated; PPAs and other sources are never added or offered.
+* Base-system packages (essential/important/required priority and the protected list: `apt`, `dpkg`, `systemd*`, `screw*`, `polkit*`, `qt6-*`, ...) cannot be removed, nor can an operation that would remove one as a side effect. Installs and updates never remove anything.
+* Authorisation is checked before the plan is recomputed; there is no "skip authentication" switch in the shipped binary (tests inject their own `Authorizer`).
+
+Known limits: icons come from the AppStream icon cache when it exists (Ubuntu's icon tarballs are not downloaded by default), otherwise a letter tile is drawn; an operation cannot be cancelled once apt-get started (interrupting dpkg is unsafe); apps without AppStream metadata (command-line tools, libraries) are not listed, except through "Updates", which shows every upgradable package.
