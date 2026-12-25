@@ -1,0 +1,34 @@
+<RCC>
+  <qresource prefix="/res">
+    <file alias="logo.svg">logo.svg</file>
+    <file alias="common.css">common.css</file>
+    <file alias="common.js">common.js</file>
+    <file alias="page.tmpl">page.tmpl</file>
+  </qresource>
+  <qresource prefix="/pages">
+    <file alias="about.body.html">pages/about.body.html</file>
+    <file alias="about.css">pages/about.css</file>
+    <file alias="about.js">pages/about.js</file>
+    <file alias="bookmarks.body.html">pages/bookmarks.body.html</file>
+    <file alias="bookmarks.css">pages/bookmarks.css</file>
+    <file alias="bookmarks.js">pages/bookmarks.js</file>
+    <file alias="downloads.body.html">pages/downloads.body.html</file>
+    <file alias="downloads.css">pages/downloads.css</file>
+    <file alias="downloads.js">pages/downloads.js</file>
+    <file alias="history.body.html">pages/history.body.html</file>
+    <file alias="history.css">pages/history.css</file>
+    <file alias="history.js">pages/history.js</file>
+    <file alias="home.body.html">pages/home.body.html</file>
+    <file alias="home.css">pages/home.css</file>
+    <file alias="home.js">pages/home.js</file>
+    <file alias="news.body.html">pages/news.body.html</file>
+    <file alias="news.css">pages/news.css</file>
+    <file alias="news.js">pages/news.js</file>
+    <file alias="notfound.body.html">pages/notfound.body.html</file>
+    <file alias="notfound.css">pages/notfound.css</file>
+    <file alias="notfound.js">pages/notfound.js</file>
+    <file alias="settings.body.html">pages/settings.body.html</file>
+    <file alias="settings.css">pages/settings.css</file>
+    <file alias="settings.js">pages/settings.js</file>
+  </qresource>
+</RCC>

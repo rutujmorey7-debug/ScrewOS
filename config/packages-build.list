@@ -8,6 +8,7 @@ git
 qt6-base-dev
 qt6-wayland-dev
 libqt6svg6-dev
+qt6-webengine-dev
 libpolkit-gobject-1-dev
 libsystemd-dev
 qt6-multimedia-dev

@@ -25,7 +25,7 @@ All images below were taken from the published v0.8 ISO booted in QEMU (UEFI, so
   Task Manager, SCREW AI (local model backend), and a Windows-compatibility launcher.
 - **Base:** Ubuntu 24.04 LTS packages, Qt 6.4, PipeWire audio, NetworkManager, BIOS and UEFI boot.
 
-Not included in this ISO: **KryOffice** and **Kry Browse** (not built into this image) and an image viewer (no such app
+Not included in the published v0.8 ISO: **KryOffice** and **Kry Browse** (not built into that image). The web browser **SCREW Browser** (`browser/screw-browser`) replaces Kry Browse and is part of ISOs built from the current source and an image viewer (no such app
 exists yet).
 
 ## Verify the download

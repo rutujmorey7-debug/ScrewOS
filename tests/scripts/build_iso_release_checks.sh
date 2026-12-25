@@ -11,13 +11,16 @@ grep -q 'update-alternatives --set default.plymouth /usr/share/plymouth/themes/s
 grep -q "^Theme=screw" "$ROOT/config/rootfs/etc/plymouth/plymouthd.conf" || { echo "FAIL: plymouthd.conf must select Theme=screw"; fail=1; }
 grep -qx plymouth "$ROOT/config/packages-iso.list" || { echo "FAIL: plymouth not in packages-iso.list"; fail=1; }
 [ "$(grep -c 'quiet splash' "$ROOT/iso/grub.cfg")" -ge 2 ] || { echo "FAIL: live boot entries lack 'splash'"; fail=1; }
-grep -qx falkon "$ROOT/config/packages-iso.list" && grep -q '^Name=Kry Browse$' "$ROOT/config/rootfs/usr/local/share/applications/org.kde.falkon.desktop" || { echo "FAIL: Kry Browse (falkon + launcher override) missing"; fail=1; }
-# Kry Browse wrapper: must pick wayland+xcb for Qt5 and disable the GPU process when there is no render node.
-W="$ROOT/config/rootfs/usr/local/bin/kry-browse"; wt="$(mktemp -d)"; printf '#!/bin/sh\necho "P=$QT_QPA_PLATFORM F=${QTWEBENGINE_CHROMIUM_FLAGS:-none} A=$*"\n' > "$wt/falkon"; chmod +x "$wt/falkon"; mkdir -p "$wt/gpu"; touch "$wt/gpu/renderD128"
-[ -x "$W" ] || { echo "FAIL: kry-browse wrapper missing or not executable"; fail=1; }
-[ "$(QT_QPA_PLATFORM=wayland SCREW_DRI_DIR="$wt/none" SCREW_FALKON="$wt/falkon" sh "$W" x)" = "P=wayland;xcb F= --disable-gpu A=x" ] || { echo "FAIL: kry-browse (no GPU)"; fail=1; }
-[ "$(QT_QPA_PLATFORM=wayland SCREW_DRI_DIR="$wt/gpu" SCREW_FALKON="$wt/falkon" sh "$W")" = "P=wayland;xcb F=none A=" ] || { echo "FAIL: kry-browse (GPU)"; fail=1; }
-grep -qx qtwayland5 "$ROOT/config/packages-iso.list" || { echo "FAIL: qtwayland5 missing (Qt5 browser needs it on Wayland)"; fail=1; }
+# SCREW Browser (browser/screw-browser): Qt 6 WebEngine runtime in the image, launcher, default-browser mapping, compat command.
+for pk in libqt6webenginewidgets6 libqt6webenginecore6-bin libqt6sql6-sqlite libqt6svg6; do grep -qx "$pk" "$ROOT/config/packages-iso.list" || { echo "FAIL: $pk missing from packages-iso.list (SCREW Browser runtime)"; fail=1; }; done
+grep -qx qt6-webengine-dev "$ROOT/config/packages-build.list" || { echo "FAIL: qt6-webengine-dev missing from packages-build.list"; fail=1; }
+grep -qxE 'falkon|qtwayland5' "$ROOT/config/packages-iso.list" && { echo "FAIL: Falkon is still in packages-iso.list"; fail=1; }
+D="$ROOT/browser/screw-browser/data/org.screwos.browser.desktop"
+grep -q '^Name=SCREW Browser$' "$D" && grep -q '^Exec=screw-browser %U$' "$D" && grep -q '^X-Screw-StartMenu=true$' "$D" || { echo "FAIL: SCREW Browser launcher wrong"; fail=1; }
+grep -q 'x-scheme-handler/https=org.screwos.browser.desktop' "$ROOT/config/rootfs/etc/xdg/mimeapps.list" || { echo "FAIL: SCREW Browser is not the default browser in mimeapps.list"; fail=1; }
+[ ! -e "$ROOT/config/rootfs/usr/local/share/applications/org.kde.falkon.desktop" ] || { echo "FAIL: stale Falkon launcher override"; fail=1; }
+grep -q 'exec screw-browser' "$ROOT/config/rootfs/usr/local/bin/kry-browse" && [ -x "$ROOT/config/rootfs/usr/local/bin/kry-browse" ] || { echo "FAIL: kry-browse compat command"; fail=1; }
+grep -q 'add_subdirectory(browser/screw-browser)' "$ROOT/CMakeLists.txt" || { echo "FAIL: browser is not part of the release build"; fail=1; }
 rm -rf "$wt"
 grep -q 'bg.SetImage(bg_full)' "$T/screw.script" || { echo "FAIL: splash must repaint its full-screen background"; fail=1; }
 grep -q 'cp -a --remove-destination "$ROOT/config/rootfs/."' "$S" || { echo "FAIL: overlay copy must not write through existing symlinks"; fail=1; }

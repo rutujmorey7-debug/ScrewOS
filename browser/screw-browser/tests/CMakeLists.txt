@@ -1,0 +1,13 @@
+function(screwb_test name)
+  add_executable(${name} ${name}.cpp)
+  target_link_libraries(${name} PRIVATE screwb_core Qt6::Test)
+  add_test(NAME ${name} COMMAND ${name})
+  set_tests_properties(${name} PROPERTIES TIMEOUT 240
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QTWEBENGINE_CHROMIUM_FLAGS=--no-sandbox --disable-gpu --disable-gpu-compositing;QTWEBENGINE_DISABLE_SANDBOX=1")
+endfunction()
+screwb_test(test_urlutil)
+screwb_test(test_storage)
+screwb_test(test_newsfeed)
+screwb_test(test_downloads_util)
+screwb_test(test_kry_pages)
+screwb_test(test_window)

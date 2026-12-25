@@ -1,0 +1,17 @@
+body.p-home{background-size:cover;background-position:center;background-attachment:fixed}
+body.p-home.wall::before{content:"";position:fixed;inset:0;background:linear-gradient(var(--bg) -200%,transparent 40%,var(--bg) 160%);opacity:.35;pointer-events:none}
+.hm{max-width:760px;margin:0 auto;padding:9vh 24px 48px;text-align:center;position:relative}
+.logo{width:72px;height:72px;margin-bottom:10px;filter:drop-shadow(0 8px 18px rgba(39,72,184,.35))}
+.clock{font-size:56px;font-weight:300;letter-spacing:-.02em;line-height:1.1}
+.date{color:var(--muted);margin:2px 0 26px}
+.wall .clock,.wall .date{color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.55)}
+.searchbox{border-radius:30px;padding:6px 8px;box-shadow:0 8px 30px rgba(0,0,0,.12)}
+.searchbox input{width:100%;border:none;background:transparent;font-size:18px;padding:12px 18px;box-shadow:none!important}
+section{margin-top:34px;text-align:left}
+section h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 10px 4px}
+.wall section h2{color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 10px;border-radius:14px;background:var(--surface);border:1px solid var(--border);color:var(--text);transition:transform .15s,box-shadow .15s}
+.tile:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.14);text-decoration:none}
+.tile img{width:28px;height:28px;border-radius:7px}
+.tile span{font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

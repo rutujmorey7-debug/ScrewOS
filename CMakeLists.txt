@@ -66,6 +66,7 @@ if(SCREW_BUILD_GUI)
   endif()
   add_subdirectory(explorer/app)
   add_subdirectory(desktop/shell)
+  add_subdirectory(browser/screw-browser)  # skipped with a message when Qt WebEngine is not installed
   add_subdirectory(hello/app)
   add_subdirectory(linuxpkg)
   add_subdirectory(wincompat)

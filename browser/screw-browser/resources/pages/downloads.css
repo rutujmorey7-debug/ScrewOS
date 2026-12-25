@@ -1,0 +1,5 @@
+.bar{margin-bottom:14px}.grow{flex:1}
+.dl{padding:14px 16px;margin-bottom:10px}.dl .n{font-weight:600;word-break:break-all}.dl small{color:var(--muted);display:block;word-break:break-all}
+.dl .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+progress{width:100%;height:6px;margin-top:8px;accent-color:var(--accent)}
+.st-failed,.st-interrupted,.st-cancelled{color:var(--danger)}

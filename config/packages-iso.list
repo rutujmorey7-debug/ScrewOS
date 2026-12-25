@@ -54,9 +54,11 @@ pipewire-alsa
 xdg-utils
 # Boot splash (theme: config/rootfs/usr/share/plymouth/themes/screw)
 plymouth
-# Kry Browse: Ubuntu's Falkon (Qt5 WebEngine), presented as Kry Browse by usr/local/share/applications/org.kde.falkon.desktop
-falkon
-qtwayland5
+# SCREW Browser (browser/screw-browser): Qt 6 WebEngine runtime and SQLite driver (libqt6svg6 is listed with the other Qt libraries)
+libqt6webenginewidgets6
+libqt6webenginecore6
+libqt6webenginecore6-bin
+libqt6sql6-sqlite
 libqt6core6
 fonts-dejavu-core
 xkb-data
