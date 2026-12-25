@@ -1,0 +1,17 @@
+[Unit]
+Description=SCREW OS package manager service (APT)
+Documentation=file:///usr/share/doc/screw/SCREW_PACKAGE_ARCHITECTURE.md
+
+[Service]
+Type=dbus
+BusName=org.screwos.PackageManager
+ExecStart=/usr/libexec/screw-pkgd
+# apt-get/dpkg need real root and the whole filesystem; the hardening below keeps everything else out.
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictRealtime=yes
+LockPersonality=yes

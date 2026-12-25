@@ -26,6 +26,8 @@ struct CatalogOptions {
   QString locale = "C";
   // When AppStream data is missing the catalogue falls back to Debian sections. Never silently: see source().
   bool allowSectionFallback = true;
+  // false: open the APT cache for planning only (the privileged service never needs the application list).
+  bool buildAppList = true;
 };
 
 class AptCatalog {

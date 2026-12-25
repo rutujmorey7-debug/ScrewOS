@@ -129,6 +129,10 @@ bool AptCatalog::open() {
     if (!policy->GetCandidateVer(P).end() && ++withCandidate > 0) break;
   listsMissing_ = withCandidate == 0;
 
+  if (!opt_.buildAppList) {
+    source_ = Source::None;
+    return true;
+  }
   d_->as.loadDirectory(opt_.aptListsDir, opt_.arch, opt_.locale);
   source_ = !d_->as.isEmpty() ? Source::AppStream : (opt_.allowSectionFallback ? Source::DebianSections : Source::None);
 
