@@ -1,5 +1,23 @@
 # SCREW OS changelog
 
+## 0.9.0
+### Added
+- **Ubuntu Apps** in SCREW PLAY STORE (first page): browse and search the Ubuntu 24.04 (noble) repositories, eight categories
+  (Internet, Development, Education, Graphics, Multimedia, Office, System Utilities, Accessories), Available / Installed / Updates,
+  details with version and sizes, confirmation dialog with the exact packages to install/update/remove, download and install
+  progress, Update all, Refresh package lists. Backed by libapt-pkg (read-only, in the user session) and the new root D-Bus
+  service `screw-pkgd` (`pkgd/`): polkit administrator authentication, plan re-check by hash, one operation at a time, fixed
+  `apt-get` argv with signature checks forced on, audit log `/var/log/screw/pkgd.log`. See `docs/SCREW_PACKAGE_ARCHITECTURE.md`.
+- **SCREW Browser** (`browser/screw-browser`): native Qt 6 WebEngine browser with `kry://` pages (home, history, news, bookmarks,
+  downloads, settings, about), private windows, SQLite storage; replaces Kry Browse (Falkon) as the default browser.
+- Six SCREW wallpapers, animated Plymouth boot splash, shell animations (follow the Motion setting).
+### Changed
+- ISO package list: `libqt6webenginewidgets6`, `libqt6webenginecore6(-bin)`, `libqt6sql6-sqlite`, `libqt6dbus6`, `libapt-pkg6.0t64`, `appstream`
+  (so `apt update` also fetches AppStream data); `falkon` and `qtwayland5` removed. Build: `qt6-webengine-dev`, `libapt-pkg-dev`, `zlib1g-dev`.
+### Known limits
+- App icons in Ubuntu Apps are generated tiles unless the AppStream icon cache exists; an APT operation cannot be cancelled once started.
+- polkit authentication was not exercised with a real password dialog; nothing has been tested on physical hardware.
+
 ## 0.8.0 (in preparation; no 0.8 ISO has been built yet)
 ### Added
 - `VERSION` file: single version source for CMake (`project(ScrewOS VERSION ...)`), `scripts/build-iso.sh` and tests.

@@ -2,7 +2,7 @@ name: Build SCREW OS ISO
 
 # Builds the amd64 ISO on Ubuntu 24.04 with scripts/build-iso.sh and publishes it as a GitHub Release.
 #  - Push a tag such as v0.8   -> build, then create/update the release for that tag.
-#  - Run manually (Actions tab) -> same, using the tag you enter (default v0.8); the tag is created at the selected commit.
+#  - Run manually (Actions tab) -> same, using the tag you enter (default v0.9); the tag is created at the selected commit.
 on:
   push:
     tags: ["v*"]
@@ -11,7 +11,7 @@ on:
       tag:
         description: "Release tag"
         required: true
-        default: "v0.8"
+        default: "v0.9"
       publish:
         description: "Create/update the GitHub release (false = build only; the ISO stays an artifact for 14 days)"
         type: boolean
