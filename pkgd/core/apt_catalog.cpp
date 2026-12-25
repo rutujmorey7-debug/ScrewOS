@@ -288,7 +288,7 @@ QList<AppInfo> AptCatalog::upgradable() const {
     if (pa != "all" && pa != arch) continue;
     const pkgCache::VerIterator cand = policy->GetCandidateVer(P);
     if (cand.end() || cache->VS->CmpVersion(cur.VerStr(), cand.VerStr()) >= 0) continue;
-    AppInfo a = info(q(P.Name()), false);
+    AppInfo a = info(q(P.Name()), true);  // updates include non-AppStream packages, so they need apt's own summary
     if (!a.package.isEmpty()) out.append(a);
   }
   std::sort(out.begin(), out.end(), [](const AppInfo& a, const AppInfo& b) { return a.package < b.package; });

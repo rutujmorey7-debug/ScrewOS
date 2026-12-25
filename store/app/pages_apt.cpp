@@ -362,8 +362,8 @@ void AptPage::rebuildList() {
   list_->clear();
   for (const AppInfo& a : shown_) {
     QString sub = a.summary;
-    if (a.upgradable) sub = "Update available - " + sub;
-    else if (a.installed) sub = "Installed - " + sub;
+    if (a.upgradable) sub = sub.isEmpty() ? QString("Update available") : "Update available - " + sub;
+    else if (a.installed) sub = sub.isEmpty() ? QString("Installed") : "Installed - " + sub;
     auto* it = new QListWidgetItem(iconFor(a), a.name + "\n" + sub);
     it->setData(Qt::UserRole, a.package);
     it->setToolTip(a.package + " " + (a.candidateVersion.isEmpty() ? a.installedVersion : a.candidateVersion));
