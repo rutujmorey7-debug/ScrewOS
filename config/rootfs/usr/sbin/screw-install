@@ -33,9 +33,16 @@ if [ "$YES" != 1 ]; then
 fi
 part() { if [[ "$DISK" =~ [0-9]$ ]]; then echo "${DISK}p$1"; else echo "${DISK}$1"; fi; }
 UEFI=0; [ -d /sys/firmware/efi ] && UEFI=1
+DEBARCH="$(dpkg --print-architecture)"
+case "$DEBARCH" in
+  amd64) GRUB_EFI_TARGET=x86_64-efi ;;
+  arm64) GRUB_EFI_TARGET=arm64-efi; [ "$UEFI" = 1 ] || die "the arm64 edition boots through UEFI only; this system was not started in UEFI mode" ;;
+  *) die "unsupported architecture $DEBARCH" ;;
+esac
 echo ">> partitioning $DISK (GPT: 1 MiB BIOS boot, 256 MiB ESP, rest ext4)"
 wipefs -a "$DISK" >/dev/null
-parted -s "$DISK" mklabel gpt mkpart bios 1MiB 3MiB set 1 bios_grub on mkpart ESP fat32 3MiB 259MiB set 2 esp on mkpart root ext4 259MiB 100%
+BIOSFLAG="set 1 bios_grub on"; [ "$DEBARCH" = amd64 ] || BIOSFLAG=""   # arm64 has no BIOS; the 2 MiB slot stays unused so partition numbers match amd64
+parted -s "$DISK" mklabel gpt mkpart bios 1MiB 3MiB $BIOSFLAG mkpart ESP fat32 3MiB 259MiB set 2 esp on mkpart root ext4 259MiB 100%
 udevadm settle; sleep 1
 mkfs.vfat -F32 -n SCREWESP "$(part 2)" >/dev/null
 mkfs.ext4 -q -F -L screwos "$(part 3)"
@@ -55,6 +62,7 @@ rm -f $T/etc/casper.conf
 for d in dev proc sys run; do mount --bind /$d $T/$d; done
 mount --bind /sys/firmware/efi/efivars $T/sys/firmware/efi/efivars 2>/dev/null || true
 chroot $T /bin/bash -e <<CHROOT
+DEBARCH='$DEBARCH'
 export DEBIAN_FRONTEND=noninteractive
 systemd-machine-id-setup
 if [ '$HELLO' = 1 ]; then
@@ -72,8 +80,8 @@ systemd-sysusers
 # The live system diverts update-initramfs to a stub; the installed system must have the real one.
 if dpkg-divert --list | grep -q update-initramfs; then rm -f /usr/sbin/update-initramfs; dpkg-divert --remove --rename --quiet /usr/sbin/update-initramfs; fi
 update-initramfs -u -k all
-grub-install --target=i386-pc --recheck $DISK
-grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram --recheck
+[ "$DEBARCH" != amd64 ] || grub-install --target=i386-pc --recheck $DISK
+grub-install --target=$GRUB_EFI_TARGET --efi-directory=/boot/efi --removable --no-nvram --recheck
 update-grub
 # Stub configs on the ESP so firmware-launched GRUB finds the real menu on the root partition.
 for d in EFI/BOOT EFI/ubuntu boot/grub; do
