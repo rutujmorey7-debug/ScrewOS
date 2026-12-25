@@ -5,7 +5,7 @@ and applications. It uses APT/dpkg for packages (no second package database), sy
 Polkit, and runs on Wayland (labwc) with XWayland for older apps.
 
 **Download:** [SCREW OS 0.9 release](https://github.com/rutujmorey7-debug/ScrewOS/releases/tag/v0.9) (ISO, `.sha256` and package
-manifest are attached to the release; the older [0.8](https://github.com/rutujmorey7-debug/ScrewOS/releases/tag/v0.8) stays available).
+manifest are attached to the release; direct link: [screwos-20261225-amd64.iso (898 MiB)](https://github.com/rutujmorey7-debug/ScrewOS/releases/download/v0.9/screwos-20261225-amd64.iso); the older [0.8](https://github.com/rutujmorey7-debug/ScrewOS/releases/tag/v0.8) stays available).
 
 ## What is new in 0.9
 
@@ -43,7 +43,8 @@ Not included: **KryOffice** (not built into the image) and an image viewer (no s
 Each release attaches `screwos-<date>-amd64.iso`, a matching `.sha256` file and a package manifest:
 
 ```bash
-sha256sum -c screwos-<date>-amd64.iso.sha256
+sha256sum -c screwos-20261225-amd64.iso.sha256
+# GitHub reports the uploaded ISO as: a3888bbd54dd70662774d2c6434bf8328f44d23763d1effc962179ecca1bfc5c
 ```
 
 ## Try it
@@ -54,7 +55,7 @@ install it over a disk you care about.** The live session has no administrator p
 beyond what the image defines; installing apps from Ubuntu Apps asks polkit for authentication.
 
 ```bash
-qemu-system-x86_64 -m 3072 -cpu qemu64 -smp 2 -cdrom screwos-<date>-amd64.iso -boot d   # BIOS
+qemu-system-x86_64 -m 3072 -cpu qemu64 -smp 2 -cdrom screwos-20261225-amd64.iso -boot d   # BIOS
 ```
 
 Use a plain CPU model such as `qemu64`: with QEMU's emulated `-cpu max` the Qt graphics library crashed when opening
