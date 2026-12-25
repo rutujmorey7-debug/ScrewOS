@@ -59,6 +59,8 @@ plymouth
 falkon
 qtwayland5
 libqt6core6
+libqt6dbus6
+libapt-pkg6.0t64
 fonts-dejavu-core
 xkb-data
 libgl1-mesa-dri

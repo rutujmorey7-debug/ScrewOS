@@ -20,6 +20,9 @@ class DetailsPage;
 class SettingsPage;
 class DeveloperPage;
 class AdminPage;
+#ifdef SCREW_HAVE_APT_STORE
+class AptPage;
+#endif
 
 /// The SCREW PLAY STORE window: navigation, search, pages, toast. Hosted in the shell or run standalone.
 class StoreWindow : public QWidget {
@@ -53,6 +56,11 @@ class StoreWindow : public QWidget {
   QStringList navIds_;
   BrowsePage *apps_, *games_, *searchPage_;
   DetailsPage* details_;
+#ifdef SCREW_HAVE_APT_STORE
+  AptPage* apt_ = nullptr;
+#endif
+  bool offlineWanted_ = false;
+  void updateBanner();
   void build();
   void applyTheme();
   void connectServer();
