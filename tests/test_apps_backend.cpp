@@ -306,12 +306,11 @@ SCREW_TEST(uninstaller_runs_tools_and_reports_failures) {
   CHECK(!missing.canRemove() && !missing.canPlan() && missing.missingToolReason().contains("apt-get"));
 }
 
-// The Kry Browse launcher shipped in the ISO must be offered in the Start menu and start the browser.
-SCREW_TEST(shipped_kry_browse_launcher_is_start_menu_app) {
-  const QString dir = QString(SCREW_SOURCE_DIR) + "/config/rootfs/usr/local/share/applications";
+// The SCREW Browser launcher shipped in the ISO must be offered in the Start menu and start the browser.
+SCREW_TEST(shipped_screw_browser_launcher_is_start_menu_app) {
   AppEntry e;
-  CHECK(parseDesktopFile(dir + "/org.kde.falkon.desktop", &e));
-  CHECK(e.name == "Kry Browse" && e.startMenu && !e.noDisplay && !e.terminal);
-  CHECK(execArgv(e.exec).value(0) == "kry-browse");
+  CHECK(parseDesktopFile(QString(SCREW_SOURCE_DIR) + "/browser/screw-browser/data/org.screwos.browser.desktop", &e));
+  CHECK(e.name == "SCREW Browser" && e.startMenu && !e.noDisplay && !e.terminal);
+  CHECK(execArgv(e.exec).value(0) == "screw-browser");
   CHECK(e.mimeTypes.contains("x-scheme-handler/https"));
 }

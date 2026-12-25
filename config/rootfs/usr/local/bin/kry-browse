@@ -1,10 +1,3 @@
 #!/bin/sh
-# Starts Kry Browse (Ubuntu's Falkon, a Qt5 program). The SCREW session exports QT_QPA_PLATFORM=wayland for its Qt6 apps; Qt5 needs
-# the qtwayland5 plugin for that and may fall back to XWayland. Without a GPU render node, Chromium's GPU process only wastes time.
-case "${QT_QPA_PLATFORM:-}" in
-  wayland) QT_QPA_PLATFORM="wayland;xcb"; export QT_QPA_PLATFORM ;;
-esac
-if ! ls "${SCREW_DRI_DIR:-/dev/dri}"/renderD* >/dev/null 2>&1; then
-  QTWEBENGINE_CHROMIUM_FLAGS="${QTWEBENGINE_CHROMIUM_FLAGS:-} --disable-gpu"; export QTWEBENGINE_CHROMIUM_FLAGS
-fi
-exec "${SCREW_FALKON:-/usr/bin/falkon}" "$@"
+# Old command name: SCREW Browser replaced Kry Browse (Falkon). Kept so existing shortcuts and scripts keep working.
+exec screw-browser "$@"

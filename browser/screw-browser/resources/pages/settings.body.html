@@ -1,0 +1,24 @@
+<main>
+  <h1>Settings</h1><p class="sub">Changes are saved immediately.</p>
+  <section class="card set"><h2>Search</h2>
+    <label>Search engine <select id="engine"><option value="duckduckgo">DuckDuckGo</option><option value="google">Google</option><option value="bing">Bing</option><option value="custom">Custom…</option></select></label>
+    <label id="customRow" hidden>Custom search URL <input id="custom" type="text" size="44" placeholder="https://example.org/search?q=%s"><button id="saveCustom">Save</button></label>
+  </section>
+  <section class="card set"><h2>Appearance</h2>
+    <label>Theme <select id="theme"><option value="system">Follow system</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    <label>Home page wallpaper <select id="wall"></select></label>
+    <label class="chk"><input type="checkbox" id="motion"> Reduce motion (no animations on kry:// pages)</label>
+  </section>
+  <section class="card set"><h2>Start</h2>
+    <label>Home button opens <input id="home" type="text" size="44"><button id="saveHome">Save</button></label>
+    <label>Default browser <button id="mkdef">Make SCREW Browser the default</button></label>
+  </section>
+  <section class="card set"><h2>News feeds</h2>
+    <p class="hint">JSON list of feeds, each with name, category (Technology, Science, Business, World, Gaming) and an http(s) RSS/Atom url.</p>
+    <textarea id="feeds" rows="12" spellcheck="false"></textarea>
+    <div class="row"><button id="saveFeeds" class="primary">Save feeds</button><button id="resetFeeds">Restore defaults</button></div>
+  </section>
+  <section class="card set"><h2>Privacy</h2>
+    <label>Browsing history <button id="clearHist" class="danger">Clear history…</button></label>
+  </section>
+</main>

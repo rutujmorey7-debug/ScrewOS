@@ -56,6 +56,7 @@ QString resolve(const QString& keyIn) {
       {"web-browser", "browser"},
       {"falkon", "browser"},
       {"kry-browse", "browser"},
+      {"screw-browser", "browser"},
       {"multimedia-video-player", "mediaplayer"},
       {"image-x-generic", "imageviewer"},
       {"org.screwos.explorer", "explorer"},

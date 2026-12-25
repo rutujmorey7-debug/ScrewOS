@@ -1,0 +1,20 @@
+chrome('settings');
+const set = async (key, value, msg) => { try { await api('settings/set', {method: 'POST', q: {key, value}}); toast(msg || 'Saved'); return true; } catch (e) { toast(e.message); return false; } };
+(async () => {
+  const s = await api('settings');
+  $('#engine').value = s.engine; $('#custom').value = s.customSearch; $('#customRow').hidden = s.engine !== 'custom';
+  $('#theme').value = s.theme; $('#home').value = s.homepage; $('#motion').checked = s.reduceMotion; $('#feeds').value = s.feeds;
+  $('#wall').innerHTML = '<option value="">Plain colour</option>' + s.wallpapers.map(w => `<option value="${esc(w)}">${esc(w.replace(/\.\w+$/, '').replace(/^screw-/, 'SCREW ').replace(/-/g, ' '))}</option>`).join('');
+  $('#wall').value = s.wallpaper;
+  if (s.feedsError) toast(s.feedsError);
+})();
+$('#engine').addEventListener('change', async e => { const v = e.target.value; $('#customRow').hidden = v !== 'custom'; if (v !== 'custom') set('searchEngine', v); });
+$('#saveCustom').addEventListener('click', async () => { if (await set('customSearch', $('#custom').value.trim()) && $('#custom').value.trim()) set('searchEngine', 'custom', 'Custom search enabled'); });
+$('#theme').addEventListener('change', async e => { if (await set('theme', e.target.value, 'Theme changed')) setTimeout(() => location.reload(), 250); });
+$('#wall').addEventListener('change', e => set('wallpaper', e.target.value));
+$('#motion').addEventListener('change', e => set('reduceMotion', e.target.checked ? 'true' : 'false'));
+$('#saveHome').addEventListener('click', () => set('homepage', $('#home').value.trim()));
+$('#mkdef').addEventListener('click', async () => { try { const r = await api('settings/default-browser', {method: 'POST'}); toast(r.message); } catch (e) { toast(e.message); } });
+$('#saveFeeds').addEventListener('click', async () => { try { await api('settings/feeds', {method: 'POST', q: {json: $('#feeds').value}}); toast('News feeds saved'); } catch (e) { toast(e.message); } });
+$('#resetFeeds').addEventListener('click', async () => { try { const r = await api('settings/feeds-reset', {method: 'POST'}); $('#feeds').value = r.feeds; toast('Defaults restored'); } catch (e) { toast(e.message); } });
+$('#clearHist').addEventListener('click', async () => { if (confirm('Delete all browsing history?')) { await api('history/clear', {method: 'POST'}); toast('History cleared'); } });
