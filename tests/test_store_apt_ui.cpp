@@ -61,19 +61,36 @@ class AptUiTest : public QObject {
     QVERIFY(page.list()->count() > 0);
 
     if (!qEnvironmentVariable("SCREW_SHOT_DIR").isEmpty()) {
-      page.hide();
-      page.setStyleSheet(screw::store_ui::styleSheet(false));
-      page.show();
-      QTest::qWait(100);
-      page.selectPackage("gimp");
-      page.grab().save(qEnvironmentVariable("SCREW_SHOT_DIR") + "/apt_light.png");
-      page.hide();
-      page.setStyleSheet(screw::store_ui::styleSheet(true));
-      page.show();
-      QTest::qWait(100);
-      page.setCategory("development");
-      page.grab().save(qEnvironmentVariable("SCREW_SHOT_DIR") + "/apt_dark.png");
-      page.setCategory("");
+      const QString dir = qEnvironmentVariable("SCREW_SHOT_DIR");
+      page.setObjectName("page");  // picks up the themed page background, as inside StoreWindow
+      for (bool dark : {false, true}) {
+        page.hide();
+        qApp->setStyleSheet(screw::store_ui::styleSheet(dark));  // like StoreWindow: app-wide, so plain labels get the theme text colour
+        page.show();
+        QTest::qWait(100);
+        const QString suffix = dark ? "dark" : "light";
+        page.setView(AptPage::View::Available);
+        page.setCategory("");
+        page.grab().save(dir + "/apt-all-" + suffix + ".png");
+        for (const char* cat : {"internet", "development", "education", "graphics", "multimedia", "office", "system", "accessories"}) {
+          page.setCategory(cat);
+          QTest::qWait(150);
+          page.grab().save(dir + "/apt-" + cat + "-" + suffix + ".png");
+        }
+        page.setCategory("");
+        page.setView(AptPage::View::Installed);
+        QTest::qWait(150);
+        page.grab().save(dir + "/apt-installed-" + suffix + ".png");
+        page.setView(AptPage::View::Updates);
+        QTest::qWait(150);
+        page.grab().save(dir + "/apt-updates-" + suffix + ".png");
+        page.setView(AptPage::View::Available);
+        page.setQuery("editor");
+        QTest::qWait(150);
+        page.grab().save(dir + "/apt-search-" + suffix + ".png");
+        page.setQuery("");
+      }
+      qApp->setStyleSheet(QString());
     }
     // categories narrow the list, every category in the spec exists as a chip
     const int all = page.shownCount();

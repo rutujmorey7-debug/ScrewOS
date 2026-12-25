@@ -1,5 +1,12 @@
 # SCREW OS changelog
 
+## Unreleased
+### Fixed
+- Ubuntu Apps: category buttons are laid out in a grid so labels are never clipped; the Updates list shows each package's summary.
+- Play Store headings were dark-on-dark in the dark theme (a per-widget style sheet shadowed the app-wide text colour).
+### Tests
+- Browser: every internal page is rendered in both themes; Ubuntu Apps UI test can capture screenshots (`SCREW_SHOT_DIR`).
+
 ## 0.9.0
 ### Added
 - **Ubuntu Apps** in SCREW PLAY STORE (first page): browse and search the Ubuntu 24.04 (noble) repositories, eight categories

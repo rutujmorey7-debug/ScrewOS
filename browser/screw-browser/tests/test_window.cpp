@@ -151,6 +151,24 @@ class WindowTest : public QObject {
     w->close();
   }
 
+  // Every internal page renders in both themes (screenshots only when SCREWB_SHOTS is set).
+  void internalPagesRenderInBothThemes() {
+    BrowserWindow* w = app_->newWindow(false);
+    w->show();
+    QVERIFY(QTest::qWaitForWindowExposed(w));
+    for (const char* theme : {"light", "dark"}) {
+      QVERIFY(app_->settings()->set("theme", theme));
+      for (const char* page : {"home", "history", "news", "bookmarks", "downloads", "settings", "about"}) {
+        w->navigate(QString("kry://") + page);
+        QTRY_COMPARE_WITH_TIMEOUT(w->currentView()->url().host(), QString(page), 20000);
+        waitLoaded(w);
+        shot(w, QString("page-%1-%2").arg(page, theme));
+      }
+    }
+    QVERIFY(app_->settings()->set("theme", "light"));
+    w->close();
+  }
+
   void externalUrlsOpenInRunningBrowser() {
     const int n = app_->windows().size();
     app_->openUrls({http_.url("/page?external")});

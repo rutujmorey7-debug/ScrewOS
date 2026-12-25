@@ -3,6 +3,8 @@
 #include <QApplication>
 #include <QButtonGroup>
 #include <QDialog>
+#include <QFontMetrics>
+#include <QGridLayout>
 #include <QDialogButtonBox>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -98,6 +100,7 @@ void AptPage::init() {
     viewBtn_[i] = new QPushButton(names[i]);
     viewBtn_[i]->setObjectName("chip");
     viewBtn_[i]->setCheckable(true);
+    viewBtn_[i]->setMinimumWidth(QFontMetrics(viewBtn_[i]->font()).horizontalAdvance(QString(names[i]) + " (99)") + 36);
     viewGroup_->addButton(viewBtn_[i], i);
     top->addWidget(viewBtn_[i]);
   }
@@ -107,6 +110,7 @@ void AptPage::init() {
   search_->setPlaceholderText("Search by name or description");
   search_->setClearButtonEnabled(true);
   search_->setMaximumWidth(360);
+  search_->setMinimumWidth(200);
   connect(search_, &QLineEdit::textChanged, this, [this](const QString& t) {
     query_ = t.trimmed();
     rebuildList();
@@ -131,7 +135,9 @@ void AptPage::init() {
   top->addWidget(refreshLists_);
   col->addLayout(top);
 
-  auto* cats = new QHBoxLayout;
+  auto* cats = new QGridLayout;
+  cats->setHorizontalSpacing(6);
+  cats->setVerticalSpacing(6);
   catGroup_ = new QButtonGroup(this);
   catGroup_->setExclusive(true);
   struct C { QString id, label; };
@@ -144,11 +150,12 @@ void AptPage::init() {
     b->setObjectName("chip");
     b->setCheckable(true);
     b->setProperty("catId", c.id);
+    // never let the row squeeze a chip below its text (the style sheet adds padding after sizeHint is taken)
+    b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     catGroup_->addButton(b, idx++);
-    cats->addWidget(b);
+    cats->addWidget(b, (idx - 1) / 5, (idx - 1) % 5);
     if (c.id.isEmpty()) b->setChecked(true);
   }
-  cats->addStretch(1);
   connect(catGroup_, &QButtonGroup::buttonClicked, this, [this](QAbstractButton* b) { setCategory(b->property("catId").toString()); });
   col->addLayout(cats);
 
@@ -355,8 +362,8 @@ void AptPage::rebuildList() {
   list_->clear();
   for (const AppInfo& a : shown_) {
     QString sub = a.summary;
-    if (a.upgradable) sub = "Update available - " + sub;
-    else if (a.installed) sub = "Installed - " + sub;
+    if (a.upgradable) sub = sub.isEmpty() ? QString("Update available") : "Update available - " + sub;
+    else if (a.installed) sub = sub.isEmpty() ? QString("Installed") : "Installed - " + sub;
     auto* it = new QListWidgetItem(iconFor(a), a.name + "\n" + sub);
     it->setData(Qt::UserRole, a.package);
     it->setToolTip(a.package + " " + (a.candidateVersion.isEmpty() ? a.installedVersion : a.candidateVersion));

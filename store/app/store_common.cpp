@@ -196,7 +196,12 @@ QToolTip { background: %3; color: %1; border: 1px solid %4; }
 
 QLabel* heading(const QString& text, int px) {
   auto* l = new QLabel(text);
-  l->setStyleSheet(QString("font-size: %1px; font-weight: 600; background: transparent;").arg(px));
+  // A font, not a per-widget style sheet: a widget style sheet shadows the app-wide `QWidget { color }` rule,
+  // which left headings dark-on-dark in the dark theme.
+  QFont f = l->font();
+  f.setPixelSize(px);
+  f.setWeight(QFont::DemiBold);
+  l->setFont(f);
   return l;
 }
 
