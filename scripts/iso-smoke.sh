@@ -15,7 +15,7 @@ xorriso -osirrox on -indev "$ISO" -extract /casper "$T/iso" >/dev/null 2>&1 || {
 
 # 1. kernel and initramfs
 KF="$(file -b "$T/iso/vmlinuz")"
-case "$KF" in *gzip*) KF="$(zcat "$T/iso/vmlinuz" | file -b -)" ;; esac   # arm64 kernels are shipped gzip-compressed
+case "$KF" in *gzip*) KF="$(zcat "$T/iso/vmlinuz" 2>/dev/null | file -b - || true)" ;; esac   # arm64 kernels are shipped gzip-compressed
 case "$ARCH" in
   arm64) grep -qiE 'ARM64|aarch64' <<<"$KF" && ok "kernel is arm64: $KF" || bad "kernel is not arm64: $KF" ;;
   amd64) grep -qiE 'x86|bzImage' <<<"$KF" && ok "kernel is x86: $KF" || bad "kernel is not x86: $KF" ;;
