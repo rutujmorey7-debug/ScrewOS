@@ -155,7 +155,7 @@ GamingStatus detectGaming(const QString& root, const QString& home) {
   g.gamemode = exeExists(root, {"/usr/bin/gamemoderun", "/usr/games/gamemoderun"});
   g.mangohud = exeExists(root, {"/usr/bin/mangohud", "/usr/games/mangohud"});
   g.steam = exeExists(root, {"/usr/bin/steam", "/usr/games/steam"}) || (!home.isEmpty() && QFileInfo::exists(under(root, home + "/.steam/steam")));
-  for (const char* lib : {"/usr/lib/x86_64-linux-gnu/libvulkan.so.1", "/usr/lib/libvulkan.so.1", "/usr/lib64/libvulkan.so.1"})
+  for (const char* lib : {"/usr/lib/x86_64-linux-gnu/libvulkan.so.1", "/usr/lib/aarch64-linux-gnu/libvulkan.so.1", "/usr/lib/libvulkan.so.1", "/usr/lib64/libvulkan.so.1"})
     if (QFileInfo::exists(under(root, lib))) g.vulkan = true;
   g.controllers = parseControllers(QString::fromUtf8(slurp(under(root, "/proc/bus/input/devices"))));
   const QDir drm(under(root, "/sys/class/drm"));

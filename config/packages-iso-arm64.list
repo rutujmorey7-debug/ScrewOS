@@ -1,0 +1,4 @@
+# arm64 (AArch64 VM) boot packages, added to packages-iso.list when ARCH=arm64: UEFI only (there is no BIOS on arm64).
+grub-efi-arm64-bin
+grub-efi-arm64-signed
+shim-signed

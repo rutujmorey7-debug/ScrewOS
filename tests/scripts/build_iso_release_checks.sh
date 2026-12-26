@@ -43,4 +43,14 @@ grep -q 'allow_active>auth_admin_keep' "$ROOT/pkgd/data/org.screwos.packagemanag
 for p in libqt6dbus6 libapt-pkg6.0t64 appstream polkitd; do grep -qx "$p" "$ROOT/config/packages-iso.list" || { echo "FAIL: $p missing from packages-iso.list"; fail=1; }; done
 grep -qx libapt-pkg-dev "$ROOT/config/packages-build.list" || { echo "FAIL: libapt-pkg-dev missing from packages-build.list"; fail=1; }
 if grep -rIl -e 'allow-unauthenticated' -e 'AllowUnauthenticated=true' -e 'force-yes' "$ROOT/pkgd" "$ROOT/store/app" 2>/dev/null | grep -v '/tests/' | grep .; then echo "FAIL: signature checks must never be disabled"; fail=1; fi
+# --- multi-architecture: amd64 stays the default; the arm64 edition never carries x86 boot packages
+for a in amd64 arm64; do [ -f "$ROOT/config/packages-iso-$a.list" ] || { echo "FAIL: config/packages-iso-$a.list missing"; fail=1; }; done
+grep -qx grub-efi-amd64-bin "$ROOT/config/packages-iso-amd64.list" && grep -qx grub-pc-bin "$ROOT/config/packages-iso-amd64.list" || { echo "FAIL: amd64 boot packages missing"; fail=1; }
+grep -qx grub-efi-arm64-bin "$ROOT/config/packages-iso-arm64.list" || { echo "FAIL: grub-efi-arm64-bin missing from the arm64 list"; fail=1; }
+if cat "$ROOT/config/packages-iso.list" "$ROOT/config/packages-iso-arm64.list" | grep -E 'amd64|grub-pc|i386|x86' | grep .; then echo "FAIL: x86 package in the arm64 edition"; fail=1; fi
+if grep -E 'amd64|grub-pc|x86' "$ROOT/config/packages-iso.list" | grep .; then echo "FAIL: arch-specific package in the common list"; fail=1; fi
+grep -q 'ARCH="${ARCH:-amd64}"' "$ROOT/scripts/build-iso.sh" || { echo "FAIL: amd64 is not the default ARCH"; fail=1; }
+[ -f "$ROOT/iso/grub-arm64.cfg" ] && grep -q ttyAMA0 "$ROOT/iso/grub-arm64.cfg" || { echo "FAIL: iso/grub-arm64.cfg (serial console for VMs) missing"; fail=1; }
+ARCH=arm64 SKIP_APT_CHECK=1 bash "$ROOT/scripts/build-iso.sh" --check >/dev/null 2>&1 || { echo "FAIL: ARCH=arm64 build-iso.sh --check"; fail=1; }
+ARCH=riscv64 bash "$ROOT/scripts/build-iso.sh" --check >/dev/null 2>&1 && { echo "FAIL: unsupported ARCH accepted"; fail=1; }
 [ $fail = 0 ] && echo PASS; exit $fail

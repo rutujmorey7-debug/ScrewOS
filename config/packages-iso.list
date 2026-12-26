@@ -3,10 +3,6 @@
 linux-image-generic
 initramfs-tools
 casper
-grub-pc-bin
-grub-efi-amd64-bin
-grub-efi-amd64-signed
-shim-signed
 grub-common
 efibootmgr
 network-manager

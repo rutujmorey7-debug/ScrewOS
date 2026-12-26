@@ -1,0 +1,5 @@
+# amd64 (PC) boot packages, added to packages-iso.list when ARCH=amd64 (the default): BIOS + UEFI x86-64 boot.
+grub-pc-bin
+grub-efi-amd64-bin
+grub-efi-amd64-signed
+shim-signed

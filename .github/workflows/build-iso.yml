@@ -1,6 +1,9 @@
 name: Build SCREW OS ISO
 
-# Builds the amd64 ISO on Ubuntu 24.04 with scripts/build-iso.sh and publishes it as a GitHub Release.
+# Builds the SCREW OS ISO on Ubuntu 24.04 with scripts/build-iso.sh and publishes it as a GitHub Release.
+#  - amd64 (PC, BIOS+UEFI) is the default edition and builds on an x86-64 runner.
+#  - arm64 (AArch64 VMs, UEFI) builds natively on an arm64 runner (no cross-building) and is booted in QEMU before it can be published.
+#  - A tag ending in -arm64 (e.g. v0.9-arm64) selects the arm64 edition; every other tag builds amd64.
 #  - Push a tag such as v0.8   -> build, then create/update the release for that tag.
 #  - Run manually (Actions tab) -> same, using the tag you enter (default v0.9); the tag is created at the selected commit.
 on:
@@ -12,6 +15,11 @@ on:
         description: "Release tag"
         required: true
         default: "v0.9"
+      arch:
+        description: "Edition to build (amd64 = PC, default; arm64 = AArch64 VMs). A tag ending in -arm64 forces arm64."
+        type: choice
+        options: [amd64, arm64]
+        default: amd64
       publish:
         description: "Create/update the GitHub release (false = build only; the ISO stays an artifact for 14 days)"
         type: boolean
@@ -26,13 +34,36 @@ env:
   LLAMA_COMMIT: 838093f192e8cf918b08bc9289493598e0a5a81e
 
 jobs:
-  build:
+  plan:
     runs-on: ubuntu-24.04
+    outputs:
+      arch: ${{ steps.p.outputs.arch }}
+      runner: ${{ steps.p.outputs.runner }}
+    steps:
+      - id: p
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          INPUT_ARCH: ${{ github.event.inputs.arch }}
+        run: |
+          set -eu
+          arch="${INPUT_ARCH:-amd64}"
+          case "$TAG" in *-arm64) arch=arm64 ;; esac
+          case "$arch" in
+            amd64) runner=ubuntu-24.04 ;;
+            arm64) runner=ubuntu-24.04-arm ;;
+            *) echo "bad arch $arch" >&2; exit 1 ;;
+          esac
+          echo "arch=$arch" >> "$GITHUB_OUTPUT"; echo "runner=$runner" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    runs-on: ${{ needs.plan.outputs.runner }}
     timeout-minutes: 240
     permissions:
       contents: read
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      ARCH: ${{ needs.plan.outputs.arch }}
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -42,7 +73,8 @@ jobs:
           set -eu
           case "$TAG" in v[0-9]*) ;; *) echo "tag '$TAG' must look like v0.8" >&2; exit 1;; esac
           ver="$(head -n1 VERSION | tr -d '[:space:]')"
-          case "$ver" in "${TAG#v}"|"${TAG#v}".*) ;; *) echo "tag $TAG does not match VERSION $ver" >&2; exit 1;; esac
+          base="${TAG%-arm64}"   # v0.9-arm64 is the arm64 edition of version 0.9
+          case "$ver" in "${base#v}"|"${base#v}".*) ;; *) echo "tag $TAG does not match VERSION $ver" >&2; exit 1;; esac
           echo "VERSION=$ver" >> "$GITHUB_ENV"
 
       - name: Free disk space
@@ -53,17 +85,19 @@ jobs:
           df -h / | tail -1
 
       - name: Validate build configuration
-        run: SKIP_APT_CHECK=1 scripts/build-iso.sh --check
+        run: |
+          SKIP_APT_CHECK=1 scripts/build-iso.sh --check
+          python3 scripts/audit-arch-packages.py "$ARCH" config/packages-iso.list "config/packages-iso-$ARCH.list" config/packages-build.list
 
       - name: Install host build tools
-        run: sudo STAGES=tools scripts/build-iso.sh
+        run: sudo --preserve-env=ARCH STAGES=tools scripts/build-iso.sh
 
       - name: Restore llama.cpp build
         id: llama-cache
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/llama.cpp
-          key: llama-${{ env.LLAMA_COMMIT }}-static-nonative
+          key: llama-${{ env.LLAMA_COMMIT }}-static-nonative${{ env.ARCH == 'arm64' && '-arm64' || '' }}
 
       - name: Build llama.cpp (static)
         if: steps.llama-cache.outputs.cache-hit != 'true'
@@ -83,22 +117,59 @@ jobs:
           set -eu
           export SCREW_LLAMA_DIR="$RUNNER_TEMP/llama.cpp" MIN_FREE_GB=8
           export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
-          sudo --preserve-env=SCREW_LLAMA_DIR,MIN_FREE_GB,SOURCE_DATE_EPOCH scripts/build-iso.sh
+          sudo --preserve-env=ARCH,SCREW_LLAMA_DIR,MIN_FREE_GB,SOURCE_DATE_EPOCH scripts/build-iso.sh
 
       - name: Collect and verify outputs
         run: |
           set -eu
           mkdir -p dist
-          iso="$(ls build/iso/screwos-*-amd64.iso)"
+          iso="$(ls build/iso/screwos-*-"$ARCH".iso)"
           [ "$(echo "$iso" | wc -l)" = 1 ] || { echo "expected exactly one ISO" >&2; exit 1; }
           cp "$iso" "${iso%.iso}.manifest" dist/
           ( cd dist && sha256sum "$(basename "$iso")" > "$(basename "$iso").sha256" && sha256sum -c "$(basename "$iso").sha256" )
           ls -l dist
 
+      - name: Architecture smoke test
+        # The arm64 edition must pass. The amd64 edition runs the same checks for information only (its build was released
+        # before this test existed), so a smoke-test bug can never block the established amd64 pipeline.
+        continue-on-error: ${{ env.ARCH == 'amd64' }}
+        run: |
+          set -eu
+          sudo apt-get install -y -qq mtools file initramfs-tools-core >/dev/null
+          sudo scripts/iso-smoke.sh "$ARCH" "$(ls build/iso/screwos-*-"$ARCH".iso)"
+
+      - name: Boot test in QEMU (arm64)
+        if: env.ARCH == 'arm64'
+        run: |
+          set -eu
+          sudo apt-get install -y -qq qemu-system-arm qemu-efi-aarch64 >/dev/null
+          iso="$(ls build/iso/screwos-*-arm64.iso)"
+          cp /usr/share/AAVMF/AAVMF_VARS.fd "$RUNNER_TEMP/vars.fd" 2>/dev/null || dd if=/dev/zero of="$RUNNER_TEMP/vars.fd" bs=1M count=64 status=none
+          accel=tcg; [ -w /dev/kvm ] && accel=kvm
+          echo "QEMU accelerator: $accel"
+          cpu=max; [ "$accel" = kvm ] && cpu=host
+          qemu-system-aarch64 -machine virt,gic-version=3 -accel "$accel" -cpu "$cpu" -m 4096 -smp 2 -display none \
+            -drive if=pflash,format=raw,readonly=on,file=/usr/share/AAVMF/AAVMF_CODE.fd -drive if=pflash,format=raw,file="$RUNNER_TEMP/vars.fd" \
+            -device virtio-scsi-pci,id=s -drive if=none,id=cd,media=cdrom,readonly=on,file="$iso" -device scsi-cd,drive=cd \
+            -device virtio-gpu-pci -serial file:"$RUNNER_TEMP/serial.log" -monitor none -no-reboot &
+          qpid=$!
+          trap 'kill $qpid 2>/dev/null || true' EXIT
+          ok=0
+          for i in $(seq 1 120); do   # up to 20 minutes (software emulation is slow)
+            sleep 10
+            if grep -q 'Linux version .*aarch64' "$RUNNER_TEMP/serial.log" 2>/dev/null && grep -qE 'systemd\[1\]|systemd [0-9]+.* running in system mode' "$RUNNER_TEMP/serial.log"; then ok=1; break; fi
+            kill -0 $qpid 2>/dev/null || break
+          done
+          kill $qpid 2>/dev/null || true
+          tail -n 60 "$RUNNER_TEMP/serial.log" || true
+          [ "$ok" = 1 ] || { echo "arm64 ISO did not boot to systemd under QEMU within 20 minutes" >&2; exit 1; }
+          echo "BOOT OK: GRUB -> arm64 kernel -> initramfs/casper -> systemd on QEMU virt ($accel)"
+          grep -qE 'Reached target (Multi-User|Graphical)' "$RUNNER_TEMP/serial.log" && echo "reached multi-user/graphical target" || echo "note: multi-user target not seen in the log window"
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: screwos-iso
+          name: screwos-iso-${{ env.ARCH }}
           path: dist/*
           if-no-files-found: error
           retention-days: 14
@@ -112,19 +183,20 @@ jobs:
           if-no-files-found: ignore
 
   release:
-    needs: build
+    needs: [plan, build]
     if: github.event_name == 'push' || github.event.inputs.publish == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: write   # create the release and upload assets
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      ARCH: ${{ needs.plan.outputs.arch }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Download build artifact
         uses: actions/download-artifact@v4
         with:
-          name: screwos-iso
+          name: screwos-iso-${{ env.ARCH }}
           path: dist
 
       - name: Verify checksum before publishing
@@ -134,20 +206,31 @@ jobs:
         run: |
           set -eu
           cd dist
-          iso="$(ls screwos-*-amd64.iso)"; sum="$(cut -d' ' -f1 "$iso.sha256")"
-          printf 'SCREW OS 0.8 (Ubuntu 24.04 based) amd64 live ISO.\n\nSHA256: `%s`\n\nVerify: `sha256sum -c %s.sha256`\n\nBuilt by GitHub Actions from commit %s. Boots on BIOS and UEFI. Write it to a USB stick or boot it in a VM; do not install over a disk you care about without a backup.\n' \
-            "$sum" "$iso" "$GITHUB_SHA" > notes.md
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$iso" "$iso.sha256" "${iso%.iso}.manifest" --clobber --repo "$GITHUB_REPOSITORY"
+          iso="$(ls screwos-*-"$ARCH".iso)"; sum="$(cut -d' ' -f1 "$iso.sha256")"
+          ver="${TAG#v}"; ver="${ver%-arm64}"
+          if [ "$ARCH" = arm64 ]; then
+            title="SCREW OS $ver for ARM64 (virtual machines)"
+            what="SCREW OS $ver (Ubuntu 24.04 based) arm64 / AArch64 live ISO for ARM64 virtual machines (UEFI only). This is a separate edition from the amd64 PC ISO."
+            note="Before publishing, CI checked the ISO structure, that every package and binary is arm64, that the EFI loader is BOOTAA64.EFI, and that the ISO boots GRUB, the arm64 kernel, the initramfs and systemd under QEMU (virt machine). The desktop was not exercised by that test, and it has not been run on physical ARM hardware."
           else
-            gh release create "$TAG" "$iso" "$iso.sha256" "${iso%.iso}.manifest" --title "SCREW OS 0.8" \
+            title="SCREW OS $ver"
+            what="SCREW OS $ver (Ubuntu 24.04 based) amd64 live ISO."
+            note="Boots on BIOS and UEFI."
+          fi
+          printf '%s\n\nSHA256: `%s`\n\nVerify: `sha256sum -c %s.sha256`\n\nBuilt by GitHub Actions from commit %s. %s Write it to a USB stick (amd64) or attach it to a VM; do not install over a disk you care about without a backup.\n' \
+            "$what" "$sum" "$iso" "$GITHUB_SHA" "$note" > notes.md
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # Never overwrite published assets: this fails if a same-named asset exists.
+            gh release upload "$TAG" "$iso" "$iso.sha256" "${iso%.iso}.manifest" --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$iso" "$iso.sha256" "${iso%.iso}.manifest" --title "$title" \
               --notes-file notes.md --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"
           fi
 
       - name: Verify the published asset
         run: |
           set -eu
-          cd dist; iso="$(ls screwos-*-amd64.iso)"; want="$(stat -c %s "$iso")"
+          cd dist; iso="$(ls screwos-*-"$ARCH".iso)"; want="$(stat -c %s "$iso")"
           got="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq ".assets[] | select(.name==\"$iso\") | .size")"
           [ "$got" = "$want" ] || { echo "uploaded size $got != $want" >&2; exit 1; }
           echo "Published: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$iso ($got bytes)"
