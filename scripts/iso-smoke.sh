@@ -6,8 +6,8 @@
 # applications' shared-library dependencies all resolve inside the image.
 set -Eeuo pipefail
 ARCH="${1:?ARCH}"; ISO="${2:?ISO}"
-case "$ARCH" in amd64) UNAME=x86_64; ELF="Advanced Micro Devices X86-64"; EFI=BOOTX64.EFI; MACH=8664 ;;
-                arm64) UNAME=aarch64; ELF="AArch64"; EFI=BOOTAA64.EFI; MACH=aa64 ;; *) echo "bad ARCH" >&2; exit 2 ;; esac
+case "$ARCH" in amd64) UNAME=x86_64; ELF="x86-64"; EFI=BOOTX64.EFI; MACH=8664 ;;
+                arm64) UNAME=aarch64; ELF="aarch64"; EFI=BOOTAA64.EFI; MACH=aa64 ;; *) echo "bad ARCH" >&2; exit 2 ;; esac
 fail=0; ok() { echo "PASS: $*"; }; bad() { echo "FAIL: $*" >&2; fail=1; }
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/iso"
@@ -15,13 +15,14 @@ xorriso -osirrox on -indev "$ISO" -extract /casper "$T/iso" >/dev/null 2>&1 || {
 
 # 1. kernel and initramfs
 KF="$(file -b "$T/iso/vmlinuz")"
+case "$KF" in *gzip*) KF="$(zcat "$T/iso/vmlinuz" | file -b -)" ;; esac   # arm64 kernels are shipped gzip-compressed
 case "$ARCH" in
   arm64) grep -qiE 'ARM64|aarch64' <<<"$KF" && ok "kernel is arm64: $KF" || bad "kernel is not arm64: $KF" ;;
   amd64) grep -qiE 'x86|bzImage' <<<"$KF" && ok "kernel is x86: $KF" || bad "kernel is not x86: $KF" ;;
 esac
 unmkinitramfs "$T/iso/initrd" "$T/initrd" 2>/dev/null || bad "initramfs cannot be unpacked"
 init="$(find "$T/initrd" -path '*/bin/busybox' -o -path '*/usr/bin/busybox' 2>/dev/null | head -1)"
-[ -n "$init" ] && file -b "$init" | grep -q "$ELF" && ok "initramfs busybox is $ARCH" || bad "initramfs binaries are not $ARCH (${init:-no busybox found})"
+[ -n "$init" ] && file -b "$init" | grep -qi "$ELF" && ok "initramfs busybox is $ARCH" || bad "initramfs binaries are not $ARCH (${init:-no busybox found})"
 find "$T/initrd" -name 'overlay.ko*' -o -name 'squashfs.ko*' | grep -q . && ok "initramfs has squashfs/overlay modules (or they are built in)" || echo "note: squashfs/overlay modules not in initramfs (may be built in)"
 
 # 2. root filesystem
@@ -32,10 +33,10 @@ bad_pk="$(dpkg-query --admindir="$R/var/lib/dpkg" -W -f='${Package} ${Architectu
 if [ -f "$R/var/lib/dpkg/arch" ]; then grep -vx "$ARCH" "$R/var/lib/dpkg/arch" | grep -q . && bad "foreign dpkg architectures enabled" || ok "no foreign dpkg architectures"; fi
 for b in usr/bin/screw-shell usr/bin/labwc usr/bin/screw-media usr/sbin/screw-install-model; do
   [ -e "$R/$b" ] || { bad "missing /$b"; continue; }
-  f="$(file -bL "$R/$b")"; case "$f" in *ELF*) grep -q "$ELF" <<<"$f" && ok "/$b is $ARCH ELF" || bad "/$b is not $ARCH: $f" ;; *) ok "/$b is a script" ;; esac
+  f="$(file -bL "$R/$b")"; case "$f" in *ELF*) grep -qi "$ELF" <<<"$f" && ok "/$b is $ARCH ELF" || bad "/$b is not $ARCH: $f" ;; *) ok "/$b is a script" ;; esac
 done
 # every screw-* ELF binary
-n=0; while IFS= read -r b; do f="$(file -bL "$b")"; case "$f" in *ELF*) n=$((n+1)); grep -q "$ELF" <<<"$f" || bad "${b#$R} is not $ARCH";; esac; done < <(find "$R/usr/bin" "$R/usr/sbin" "$R/usr/lib/screw" -type f -name 'screw*' 2>/dev/null)
+n=0; while IFS= read -r b; do f="$(file -bL "$b")"; case "$f" in *ELF*) n=$((n+1)); grep -qi "$ELF" <<<"$f" || bad "${b#$R} is not $ARCH";; esac; done < <(find "$R/usr/bin" "$R/usr/sbin" "$R/usr/lib/screw" -type f -name 'screw*' 2>/dev/null)
 ok "$n screw-* ELF binaries checked for $ARCH"
 
 # 3. EFI loader architecture
