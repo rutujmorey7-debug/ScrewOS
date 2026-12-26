@@ -157,13 +157,13 @@ jobs:
           ok=0
           for i in $(seq 1 120); do   # up to 20 minutes (software emulation is slow)
             sleep 10
-            if grep -q 'Linux version .*aarch64' "$RUNNER_TEMP/serial.log" 2>/dev/null && grep -qE 'systemd\[1\]|systemd [0-9]+.* running in system mode' "$RUNNER_TEMP/serial.log"; then ok=1; break; fi
+            if grep -q 'Linux version .*aarch64' "$RUNNER_TEMP/serial.log" 2>/dev/null && grep -qE 'Reached target|User Manager for UID|Started .*session-[0-9]+' "$RUNNER_TEMP/serial.log"; then ok=1; break; fi
             kill -0 $qpid 2>/dev/null || break
           done
           kill $qpid 2>/dev/null || true
           tail -n 60 "$RUNNER_TEMP/serial.log" || true
-          [ "$ok" = 1 ] || { echo "arm64 ISO did not boot to systemd under QEMU within 20 minutes" >&2; exit 1; }
-          echo "BOOT OK: GRUB -> arm64 kernel -> initramfs/casper -> systemd on QEMU virt ($accel)"
+          [ "$ok" = 1 ] || { echo "arm64 ISO did not reach a running systemd session under QEMU within 20 minutes" >&2; exit 1; }
+          echo "BOOT OK: GRUB -> arm64 kernel -> initramfs/casper -> systemd services/user session on QEMU virt ($accel)"
           grep -qE 'Reached target (Multi-User|Graphical)' "$RUNNER_TEMP/serial.log" && echo "reached multi-user/graphical target" || echo "note: multi-user target not seen in the log window"
 
       - name: Upload build artifact
