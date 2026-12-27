@@ -302,6 +302,12 @@ has prune && { stage prune; need_rootfs
   find "$R"/usr/share/locale -mindepth 1 -maxdepth 1 ! -name 'en*' -exec rm -rf {} +
   mkdir -p "$R/usr/share/doc/screw-os"; cp "$ROOT"/docs/*.md "$R/usr/share/doc/screw-os/"
   rm -f "$R/etc/resolv.conf"; ln -s ../run/systemd/resolve/stub-resolv.conf "$R/etc/resolv.conf"; : > "$R/etc/machine-id"
+  if [ "$ARCH" = arm64 ]; then
+    # Without these stamps systemd treats /usr as freshly updated on EVERY live boot and re-runs ldconfig, the journal catalogue
+    # and hwdb updates (16 minutes of ldconfig alone under software emulation). Build the caches once, then record the update.
+    sh_chroot "ldconfig; /usr/lib/systemd/systemd-update-done" || die "cannot create the systemd update stamps"
+    [ -s "$R/etc/.updated" ] && [ -s "$R/var/.updated" ] || die "systemd update stamps missing after prune"
+  fi
   stage_done prune; }
 
 has squashfs && { stage squashfs; need_rootfs

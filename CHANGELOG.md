@@ -1,6 +1,16 @@
 # SCREW OS changelog
 
 ## Unreleased
+
+## 0.9.1 (arm64 edition rebuild)
+### Added
+- **ARM64 edition** (UEFI, AArch64 VMs): separate ISO built natively on an arm64 runner; `ARCH=arm64 scripts/build-iso.sh`. CI checks the image architecture and boots it under QEMU before publishing.
+### Changed (arm64 only)
+- Boot entries raise systemd's start/device timeouts (900 s) so a slow software-emulated VM (e.g. QEMU without KVM on a phone) does not fail udevd/resolved; the default entry skips the live-ISO checksum pass, "with ISO checksum check" keeps it.
+- The image is built with ldconfig caches and systemd update stamps so they are not rebuilt on every boot.
+### Notes
+- Boot speed on a phone was not measured; the CI boot test only proves the image still boots.
+
 ### Fixed
 - Ubuntu Apps: category buttons are laid out in a grid so labels are never clipped; the Updates list shows each package's summary.
 - Play Store headings were dark-on-dark in the dark theme (a per-widget style sheet shadowed the app-wide text colour).
