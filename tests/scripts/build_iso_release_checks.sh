@@ -53,4 +53,8 @@ grep -q 'ARCH="${ARCH:-amd64}"' "$ROOT/scripts/build-iso.sh" || { echo "FAIL: am
 [ -f "$ROOT/iso/grub-arm64.cfg" ] && grep -q ttyAMA0 "$ROOT/iso/grub-arm64.cfg" || { echo "FAIL: iso/grub-arm64.cfg (serial console for VMs) missing"; fail=1; }
 ARCH=arm64 SKIP_APT_CHECK=1 bash "$ROOT/scripts/build-iso.sh" --check >/dev/null 2>&1 || { echo "FAIL: ARCH=arm64 build-iso.sh --check"; fail=1; }
 ARCH=riscv64 bash "$ROOT/scripts/build-iso.sh" --check >/dev/null 2>&1 && { echo "FAIL: unsupported ARCH accepted"; fail=1; }
+# arm64 images run under software emulation: every boot entry must carry the systemd timeout options, and the stamps stop ldconfig re-running
+n=$(grep -c '^  linux ' "$ROOT/iso/grub-arm64.cfg"); t=$(grep '^  linux ' "$ROOT/iso/grub-arm64.cfg" | grep -c 'systemd.default_timeout_start_sec=900')
+[ "$n" = "$t" ] || { echo "FAIL: not every arm64 boot entry sets systemd.default_timeout_start_sec"; fail=1; }
+grep -q 'systemd-update-done' "$ROOT/scripts/build-iso.sh" || { echo "FAIL: arm64 update stamps missing from build-iso.sh"; fail=1; }
 [ $fail = 0 ] && echo PASS; exit $fail
